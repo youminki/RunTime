@@ -22,7 +22,8 @@ struct SheetRig: CharacterRig {
         // 원하는 줄이 비었으면 뒤의 줄을 쓴다
         let order: [String]
         switch pose.activity {
-        case .walk, .run: order = pose.jump != nil ? ["jump", "run", "idle"] : pose.leftward ? ["runLeft", "run", "idle"] : ["run", "idle"]
+        case .walk, .run: order = pose.jump != nil ? ["jump", "run", "idle"] : pose.leftward != SheetFrames.facesLeft(folder, row: "run") && SheetFrames.runsLeft(folder)
+            ? ["runLeft", "run", "idle"] : ["run", "idle"]
         case .stand:
             order = pose.wave != nil ? ["wave", "idle", "run"] : pose.review != nil ? ["review", "idle", "run"]
                 : pose.waiting ? ["wait", "idle", "run"] : ["idle", "run"]
@@ -52,9 +53,9 @@ struct SheetRig: CharacterRig {
         let c = frames.content
         let content = CGRect(x: rect.minX + c.minX * rect.width, y: rect.minY + c.minY * rect.height,
                              width: c.width * rect.width, height: c.height * rect.height)
-        // 왼쪽 달리기 줄은 이미 왼쪽을 본다. 장면이 그림 영역 가운데를 축으로 다시 뒤집으므로, 같은 축으로 미리 뒤집어
+        // 왼쪽 달리기 줄처럼 그림이 왼쪽을 보면 뒤집어 오른쪽을 보게 한다. 왼쪽으로 갈 때는 장면이 그림 영역 가운데를 축으로 다시 뒤집으므로, 같은 축으로 미리 뒤집어
         // 두면 시트에 그린 자리 그대로 나온다 (기준 칸 가운데로 뒤집으면 그 차이의 두 배만큼 옆으로 밀린다)
-        let mirrored = row == "runLeft"
+        let mirrored = SheetFrames.facesLeft(folder, row: row)
         if mirrored { rect.origin.x = 2 * content.midX - rect.maxX }
         s.add(Part(path: CGPath(rect: content, transform: nil), fill: false, stroke: 0, role: .body,
                    image: image, imageRect: rect, imageMirrored: mirrored))
@@ -82,6 +83,7 @@ enum SheetFrames {
 
     private static var metas: [URL: Meta] = [:]
     private static var cache: [String: Row] = [:]
+    private static var leftward: [URL: Bool] = [:]
 
     static func meta(_ folder: URL) -> Meta? {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -107,10 +109,11 @@ enum SheetFrames {
                 guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent("\(row)_\(i).png") as CFURL, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
                 else { continue }
-                images.append(image)
+                let clean = withoutStrays(image)
+                images.append(clean)
                 // 재기만 할 그림은 풀린 픽셀을 붙들지 않게 따로 만든다
                 let probe = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
-                content = content.union(Self.content(of: probe ?? image))
+                content = content.union(Self.content(of: clean === image ? probe ?? image : clean))
             }
             let loaded = Row(images: images, content: content.isNull ? CGRect(x: 0, y: 0, width: 1, height: 1) : content)
             cache[key] = loaded
@@ -118,6 +121,100 @@ enum SheetFrames {
             if !images.isEmpty { return (row, loaded) }
         }
         return nil
+    }
+
+    /// 규격과 반대로 왼쪽을 보게 그린 시트 (Petdex 슬러그). 그림만으로는 가려낼 수 없어 눈으로 확인한 것만 적는다.
+    /// 값이 true면 모든 줄이, false면 달리기 줄만 왼쪽을 본다.
+    private static let reversed: [String: Bool] = ["tanjiro": true, "nobu-4": true, "tanjiro-kamado": false, "nezuko-kamado": false]
+
+    /// 이 줄의 그림이 왼쪽을 보는지.
+    static func facesLeft(_ folder: URL, row: String) -> Bool {
+        let reversed = reversed[folder.lastPathComponent]
+        switch row {
+        case "run": return reversed != nil
+        case "runLeft": return reversed == nil
+        default: return reversed ?? false
+        }
+    }
+
+    /// 시트의 옆 칸에서 넘어온 조각(발끝, 불꽃)을 지운다. 그림 끝에 닿아 있고 몸과 떨어진 아주 작은 덩어리만 지운다.
+    static func withoutStrays(_ image: CGImage) -> CGImage {
+        let w = image.width, h = image.height
+        guard w > 2, h > 2, w * h <= 1_000_000,
+              let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels = cg.data?.bindMemory(to: UInt8.self, capacity: w * h * 4) else { return image }
+        cg.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var owner = [Int](repeating: -1, count: w * h)
+        var blobs: [(members: [Int], atEdge: Bool)] = []
+        for start in 0..<(w * h) where owner[start] < 0 && pixels[start * 4 + 3] > 40 {
+            var stack = [start], members: [Int] = [], atEdge = false
+            owner[start] = blobs.count
+            while let i = stack.popLast() {
+                members.append(i)
+                let x = i % w, y = i / w
+                // 줄여 저장할 때 맨 끝 줄이 옅어져 한 칸 안쪽까지 끝으로 본다
+                if x <= 1 || y <= 1 || x >= w - 2 || y >= h - 2 { atEdge = true }
+                for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                    for nx in max(0, x - 1)...min(w - 1, x + 1) {
+                        let j = ny * w + nx
+                        if owner[j] < 0, pixels[j * 4 + 3] > 40 { owner[j] = blobs.count; stack.append(j) }
+                    }
+                }
+            }
+            blobs.append((members, atEdge))
+        }
+        let total = blobs.reduce(0) { $0 + $1.members.count }
+        let strays = blobs.filter { $0.atEdge && $0.members.count * 50 < total }
+        guard !strays.isEmpty else { return image }
+        for i in strays.flatMap(\.members) {
+            let x = i % w, y = i / w
+            // 둘레에 옅게 번진 자국까지 지우되 다른 덩어리는 건드리지 않는다
+            for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                for nx in max(0, x - 1)...min(w - 1, x + 1) where owner[ny * w + nx] < 0 || owner[ny * w + nx] == owner[i] {
+                    for c in 0..<4 { pixels[(ny * w + nx) * 4 + c] = 0 }
+                }
+            }
+        }
+        return cg.makeImage() ?? image
+    }
+
+    /// 왼쪽 달리기 줄이 정말 왼쪽으로 달리는 그림인지. 그 자리에 칼 뽑기 같은 다른 동작을 그려 둔 시트가 있어,
+    /// 달리기 줄을 뒤집은 그림보다 그대로 둔 그림에 더 닮았으면 쓰지 않고 달리기를 뒤집어 그린다.
+    static func runsLeft(_ folder: URL) -> Bool {
+        if let known = leftward[folder] { return known }
+        guard let run = frames(folder, rows: ["run"])?.frames.images,
+              let left = frames(folder, rows: ["runLeft"])?.frames.images else { return false }
+        let plain = run.map { thumbnail($0, mirrored: false) }, mirrored = run.map { thumbnail($0, mirrored: true) }
+        func distance(to others: [[UInt8]]) -> Int {
+            left.reduce(0) { sum, image in
+                let mine = thumbnail(image, mirrored: false)
+                return sum + (others.map { zip(mine, $0).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } }.min() ?? 0)
+            }
+        }
+        let result = distance(to: mirrored) < distance(to: plain)
+        leftward[folder] = result
+        return result
+    }
+
+    /// 그림 영역만 잘라 24×24로 줄인 픽셀.
+    private static func thumbnail(_ image: CGImage, mirrored: Bool) -> [UInt8] {
+        let side = 24, c = content(of: image), w = CGFloat(image.width), h = CGFloat(image.height)
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let cut = image.cropping(to: CGRect(x: c.minX * w, y: c.minY * h, width: c.width * w, height: c.height * h)) else { return pixels }
+        pixels.withUnsafeMutableBytes { buffer in
+            guard let cg = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            cg.interpolationQuality = .medium
+            if mirrored {
+                cg.translateBy(x: CGFloat(side), y: 0)
+                cg.scaleBy(x: -1, y: 1)
+            }
+            cg.draw(cut, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return pixels
     }
 
     /// 알파가 있는 픽셀을 감싸는 사각형. 비어 있으면 그림 전체.
@@ -146,6 +243,7 @@ enum SheetFrames {
     /// 폴더를 지우거나 다시 받을 때 캐시도 비운다.
     static func forget(_ folder: URL) {
         metas[folder] = nil
+        leftward[folder] = nil
         for row in rows {
             if let images = cache["\(folder.path)/\(row)"]?.images { ImageEyes.forget(images) }
             cache["\(folder.path)/\(row)"] = nil

@@ -223,6 +223,62 @@ final class DesktopPet {
         try? rep.representation(using: .png, properties: [:])?.write(to: file)
     }
 
+    /// 창을 띄우지 않고 한 자리에 세워 그려, 창 밖으로 나가 잘리는 몸이 몇 pt인지 잰다 (`--desktop-pet-clip`).
+    /// `along`은 돌아다니기·바닥 걷기의 자리, `spot`은 머무는 자리다. `file`을 주면 창 테두리와 함께 그림을 남긴다.
+    func clippedForCheck(area: NSRect, along value: CGFloat = 0, spot: CGPoint? = nil, heading: CGFloat, file: URL? = nil) -> CGFloat {
+        homeFrame = area
+        homeArea = area
+        self.heading = heading
+        if panel == nil {
+            panel = PetPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: true)
+        }
+        defer { panel = nil }
+        let pad: CGFloat = 160
+        var depth: CGFloat = 0
+        // 가장자리 여백은 앞 프레임의 몸 폭으로 정해져 두 번째부터 자리가 잡힌다
+        for pass in 0..<3 {
+            free = spot.map(clampedPin)
+            along = modeProvider() == .floor ? min(max(value, edgeMargin), area.width - edgeMargin) : value
+            angle = free == nil ? path(along: along).angle : 0
+            buddySide = buddyGoal
+            place()
+            guard let panel else { return 0 }
+            let size = panel.frame.size, last = pass == 2
+            // 자리만 잡는 앞 두 번은 그림을 버린다
+            let w = last ? Int(size.width + pad * 2) : 1, h = last ? Int(size.height + pad * 2) : 1
+            guard let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let pixels = cg.data?.bindMemory(to: UInt8.self, capacity: w * h * 4) else { return 0 }
+            cg.translateBy(x: pad, y: CGFloat(h) - pad)
+            cg.scaleBy(x: 1, y: -1)
+            draw(cg, size: size)
+            guard last else { continue }
+            // 비트맵은 첫 줄이 맨 위다. 옅은 그림자는 세지 않는다
+            for y in 0..<h {
+                let py = CGFloat(y) - pad, beside = py >= 0 && py < size.height
+                var x = 0
+                while x < w {
+                    // 창 안쪽은 건너뛰고 바깥 띠만 본다
+                    if beside, x == Int(pad) { x += Int(size.width); continue }
+                    if pixels[(y * w + x) * 4 + 3] > 128 {
+                        let px = CGFloat(x) - pad
+                        depth = max(depth, -px, px + 1 - size.width, -py, py + 1 - size.height)
+                    }
+                    x += 1
+                }
+            }
+            if let file {
+                cg.setStrokeColor(NSColor.systemRed.cgColor)
+                cg.stroke(CGRect(origin: .zero, size: size), width: 2)
+                if let image = cg.makeImage() {
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: file)
+                }
+            }
+        }
+        return max(0, depth)
+    }
+
     /// 점검 도구가 모서리 근처에서 시작해 보려고 자리를 옮긴다.
     func place(along value: CGFloat, heading: CGFloat) {
         free = nil
@@ -778,10 +834,12 @@ final class DesktopPet {
             let y: CGFloat = (held.up ? 1 : 0) - (held.down ? 1 : 0)
             if x != 0 || y != 0 {
                 // 1초마다 맞추는 자리와 같은 한계로 잘라 위 끝에서 툭 떨어지지 않게 한다
+                let before = spot.x
                 spot = clampedPin(CGPoint(spot.x + x * 150 * dt, spot.y + y * 150 * dt))
                 free = spot
                 pinDirty = true
-                velocity = x * 150
+                // 끝에 막혀 못 간 만큼은 걷지 않은 것으로 센다. 동료가 제자리에서 계속 뒤처지지 않게 한다
+                velocity = (spot.x - before) / max(dt, 0.001)
                 if x != 0 { heading = x }
             } else if pinDirty {
                 pinDirty = false
@@ -842,7 +900,7 @@ final class DesktopPet {
                 // 바닥에서만 걸을 때는 양끝에서 돌아선다
                 next = min(max(next, edgeMargin), a.width - edgeMargin)
                 // 방향키로 벽 쪽을 미는 중이면 돌아서지 않고 그 자리에 선다
-                if !steered { heading = -heading }
+                if !steered { heading = -heading } else { velocity = (next - along) / max(dt, 0.001) }
             }
             along = next
             if lift > 0 || liftSpeed > 0 {
@@ -874,7 +932,7 @@ final class DesktopPet {
         // 동료는 펫이 보는 쪽 뒤에 선다. 펫이 돌아서면 순간이동하지 않고 반대편으로 달려가고,
         // 펫이 뛰면 조금 늦게 낮게 뛴다 (같이 붙어 떠오르면 매달린 것처럼 보인다). 끌거나 떨어질 때는 붙어 다닌다
         let follows = free == nil || (drag == nil && modeProvider() == .pinned)
-        let side = follows ? heading : 1
+        let side = buddyGoal
         // 반대편까지(2) 약 0.3초에 고르게 달려간다
         let gap = side - buddySide
         buddyShift = gap == 0 ? 0 : (gap > 0 ? 6 : -6)
@@ -1119,6 +1177,29 @@ final class DesktopPet {
         return CGPoint(-drop * sin(angle), drop * cos(angle))
     }
 
+    /// 창 안 좌표 `center`에 `angle`만큼 돌려 그릴 `body`가 사는 화면 밖으로 나가는 만큼 안으로 옮길 거리 (창 안 좌표).
+    /// 끄는 동안에는 창을 화면으로 자르지 않아 옮기지 않는다.
+    private func inward(_ body: CGRect, center: CGPoint, angle: CGFloat) -> CGVector {
+        guard let panel, drag == nil, homeFrame.width > 0, !body.isEmpty else { return .zero }
+        let box = body.applying(CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle)).insetBy(dx: -1, dy: -1)
+        let home = CGRect(x: homeFrame.minX - panel.frame.minX, y: panel.frame.maxY - homeFrame.maxY,
+                          width: homeFrame.width, height: homeFrame.height)
+        func shift(_ low: CGFloat, _ high: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
+            low < from ? from - low : (high > to ? to - high : 0)
+        }
+        return CGVector(dx: shift(box.minX, box.maxX, home.minX, home.maxX), dy: shift(box.minY, box.maxY, home.minY, home.maxY))
+    }
+
+    /// 동료가 설 쪽 (`buddySide`가 향할 값). 끝에 머무는 펫 뒤에 동료가 설 자리가 없으면 앞쪽에 세워 겹치지 않게 한다.
+    private var buddyGoal: CGFloat {
+        guard drag == nil, let free else { return free == nil ? heading : 1 }
+        guard modeProvider() == .pinned else { return 1 }
+        let need = bodyOnScreen.width / 2 + 15 * scale
+        let room = heading > 0 ? free.x - homeFrame.minX : homeFrame.maxX - free.x
+        let other = heading > 0 ? homeFrame.maxX - free.x : free.x - homeFrame.minX
+        return room < need && other >= need ? -heading : heading
+    }
+
     /// 창 안에 펫과 동료를 그린다 (y 아래로). 창 가운데를 돌려 모서리마다 위쪽이 화면 안쪽을 보게 한다.
     fileprivate func draw(_ cg: CGContext, size: CGSize) {
         let display = displayProvider()
@@ -1140,7 +1221,7 @@ final class DesktopPet {
         if airborne { frame.pose.jump = drag != nil ? 0.45 : (fallSpeed > 0 || liftSpeed > 0 ? 0.3 : 0.7) }
         frame.transform.scaleX = abs(frame.transform.scaleX) * (free == nil || pinned ? heading : 1)
         let scale = scale
-        let center = drawCenter
+        var center = drawCenter
         let clock = now.timeIntervalSinceReferenceDate
         let zoom = effectZoom
         // 돌린 좌표에서 발은 가운데 아래
@@ -1148,6 +1229,11 @@ final class DesktopPet {
         let origin = CGPoint(feet.x - Stage.size.width / 2 * scale, feet.y - Stage.ground * scale)
         let scene = CharacterScene(rig: character.rig, pose: frame.pose, transform: frame.transform)
         let body = scene.placedBounds
+        let local = CGRect(x: origin.x + body.minX * scale, y: origin.y + body.minY * scale,
+                           width: body.width * scale, height: body.height * scale)
+        // 모서리를 돌거나 끝에 붙으면 옆으로 긴 몸이 화면 밖으로 나가 잘린다. 나간 만큼 그리는 가운데를 안으로 옮긴다
+        let nudge = inward(local, center: center, angle: angle)
+        center = CGPoint(center.x + nudge.dx, center.y + nudge.dy)
         /// 돌린 좌표의 점을 창 안 좌표로.
         let toView = { (p: CGPoint) in p.applying(CGAffineTransform(translationX: center.x, y: center.y).rotated(by: self.angle)) }
 
@@ -1211,7 +1297,7 @@ final class DesktopPet {
             let shrink = max(0.4, 1 - lift / 120)
             let width = body.width * scale * 0.7 * shrink
             cg.saveGState()
-            cg.translateBy(x: ground.x, y: ground.y)
+            cg.translateBy(x: ground.x + nudge.dx, y: ground.y + nudge.dy)
             cg.rotate(by: free == nil ? angle : 0)
             cg.setFillColor(NSColor.black.withAlphaComponent(0.22 * shrink).cgColor)
             cg.fillEllipse(in: CGRect(x: -width / 2, y: -2 * zoom, width: width, height: 4 * zoom))
@@ -1222,7 +1308,7 @@ final class DesktopPet {
         let buddyHeight = 10 * scale
         let buddyOffset = origin.x + (body.midX - buddySide * (body.width / 2 + 5)) * scale + buddyLag
         // 반대편으로 달려가는 동안은 가는 쪽을, 아니면 펫과 같은 쪽을 본다
-        let buddyFacing: CGFloat = buddyShift != 0 ? (buddyShift > 0 ? -1 : 1) : (buddySide >= 0 ? 1 : -1)
+        let buddyFacing: CGFloat = buddyShift != 0 ? (buddyShift > 0 ? -1 : 1) : (free == nil || pinned ? heading : 1)
         let buddyMoving = buddySpeed > 8
         let rise = buddyLift + buddyHop
         let buddyJump: CGFloat? = rise > 2 ? (buddyHopSpeed > 0 || lift * 0.6 > buddyLift ? 0.3 : 0.7) : nil
@@ -1237,6 +1323,10 @@ final class DesktopPet {
                 ? CharacterPose(activity: petPose.activity, phase: buddyGait, speed: petPose.speed)
                 : CharacterPose(activity: .run, phase: buddyGait, speed: 1)
         }
+        func buddyBody(_ companion: RunnerCharacter) -> CGRect {
+            GameFX.companionBody(companion, height: buddyHeight, phase: buddyGait, moving: buddyMoving, jump: buddyJump,
+                                 facing: buddyFacing, gesture: buddyGesture)
+        }
         var buddyInFrame = false
         if let companion, free == nil {
             // 테두리 위에서는 동료도 둥근 길을 따라 선다. 펫 몸 축으로 곧게 두면 모서리에서 화면 밖으로 떠 보인다
@@ -1249,18 +1339,21 @@ final class DesktopPet {
             }
             let spot = path(along: p)
             // 화면 안쪽 (화면 좌표, 위로 +)
-            let inward = CGVector(dx: sin(spot.angle), dy: cos(spot.angle))
+            let up = CGVector(dx: sin(spot.angle), dy: cos(spot.angle))
             let ground = spot.point
-            let feetOnScreen = CGPoint(ground.x + inward.dx * rise, ground.y + inward.dy * rise)
-            let at = inPanel(feetOnScreen)
+            let feetOnScreen = CGPoint(ground.x + up.dx * rise, ground.y + up.dy * rise)
+            var at = inPanel(feetOnScreen)
+            let inset = inward(buddyBody(companion), center: at, angle: spot.angle)
+            at = CGPoint(at.x + inset.dx, at.y + inset.dy)
             cg.saveGState()
             cg.translateBy(x: at.x, y: at.y)
             cg.rotate(by: spot.angle)
             GameFX.drawCompanion(companion, feet: .zero, height: buddyHeight, phase: buddyGait, moving: buddyMoving,
                                  jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, cg)
             cg.restoreGState()
-            buddyGround = ground
-            let middle = CGPoint(feetOnScreen.x + inward.dx * buddyHeight / 2, feetOnScreen.y + inward.dy * buddyHeight / 2)
+            buddyGround = CGPoint(ground.x + inset.dx, ground.y - inset.dy)
+            let middle = CGPoint(feetOnScreen.x + inset.dx + up.dx * buddyHeight / 2,
+                                 feetOnScreen.y - inset.dy + up.dy * buddyHeight / 2)
             buddyOnScreen = CGRect(x: middle.x - buddyHeight / 2, y: middle.y - buddyHeight / 2, width: buddyHeight, height: buddyHeight)
         } else if companion != nil {
             buddyInFrame = true
@@ -1275,7 +1368,10 @@ final class DesktopPet {
         // 들려 있거나 머무는 펫은 바로 서 있어, 동료도 펫 좌표에서 곁에 붙여 그린다
         if buddyInFrame, let companion, let panel {
             let height = max(lift - buddyLift, 0) - buddyHop
-            let local = CGPoint(buddyOffset, feet.y + height)
+            var local = CGPoint(buddyOffset, feet.y + height)
+            let shift = inward(buddyBody(companion), center: toView(local), angle: angle)
+            let inset = CGPoint(shift.dx, shift.dy).applying(CGAffineTransform(rotationAngle: -angle))
+            local = CGPoint(local.x + inset.x, local.y + inset.y)
             GameFX.drawCompanion(companion, feet: local, height: buddyHeight, phase: buddyGait, moving: buddyMoving,
                                  jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, cg)
             let view = toView(local)
@@ -1285,8 +1381,7 @@ final class DesktopPet {
         }
         // 주변 효과는 펫 좌표에서 그려 벽·천장에서도 몸을 따라 돈다. 뒤로 지나가는 것은 몸 뒤, 앞으로 오는 것은 몸 앞에
         let aura = GameDecor.shared.equipped(.aura)
-        let auraBody = CGRect(x: origin.x + body.minX * scale, y: origin.y + body.minY * scale,
-                              width: body.width * scale, height: body.height * scale)
+        let auraBody = local
         if let aura { GameFX.drawAura(aura, around: auraBody, time: clock, front: false, size: auraBody.height * 0.2, cg) }
         cg.saveGState()
         cg.translateBy(x: origin.x, y: origin.y)
@@ -1302,8 +1397,6 @@ final class DesktopPet {
         if let aura { GameFX.drawAura(aura, around: auraBody, time: clock, front: true, size: auraBody.height * 0.2, cg) }
         cg.restoreGState()
         // 몸 자리를 화면 좌표로 남겨 클릭을 가린다 (돌린 사각형을 감싸는 사각형)
-        let local = CGRect(x: origin.x + body.minX * scale, y: origin.y + body.minY * scale,
-                           width: body.width * scale, height: body.height * scale)
         let inView = local.applying(CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle))
         if let panel {
             bodyOnScreen = CGRect(x: panel.frame.minX + inView.minX, y: panel.frame.maxY - inView.maxY,
@@ -2020,5 +2113,71 @@ enum DesktopPetCost {
             }
         }
         next()
+    }
+}
+
+/// 꺼낸 펫이 어느 자리에서도 창 밖으로 잘리지 않는지 (`--desktop-pet-clip`).
+enum DesktopPetClipCheck {
+    static func run(shots: URL?, only ids: [String]) -> Bool {
+        let pet = DesktopPet.shared
+        let area = NSRect(x: 0, y: 0, width: 1400, height: 860)
+        var mode = DesktopPet.Mode.floor, size: CGFloat = 1, state = SpriteDisplay.normal(.running)
+        pet.modeProvider = { mode }
+        pet.sizeProvider = { size }
+        pet.displayProvider = { state }
+        if let shots { try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true) }
+        var passed = true
+        for entry in MenuBarAudit.entries() where ids.isEmpty || ids.contains(entry.id) {
+            pet.characterProvider = { entry.character }
+            for buddy in [false, true] {
+                pet.companionProvider = { buddy ? entry.character : nil }
+                var worst: [String: CGFloat] = [:]
+                var top: (depth: CGFloat, draw: (URL) -> Void)?
+                for value in [CGFloat(1), 2] {
+                    for display in [SpriteDisplay.normal(.standing), .normal(.running)] {
+                        size = value
+                        state = display
+                        let corner = area.width + area.height
+                        let places: [(DesktopPet.Mode, CGFloat, CGPoint?)] =
+                            [(.floor, 0, nil), (.floor, area.width / 2, nil), (.floor, area.width, nil)]
+                            + stride(from: 0, to: 2 * corner, by: 90).map { (.roam, $0, nil) }
+                            + [area.minX, area.midX, area.maxX].flatMap { x in [area.minY, area.maxY].map { (.pinned, 0, CGPoint(x: x, y: $0)) } }
+                        for (kind, along, spot) in places {
+                            for heading in [CGFloat(1), -1] {
+                                mode = kind
+                                let depth = pet.clippedForCheck(area: area, along: along, spot: spot, heading: heading)
+                                let key = "\(kind.rawValue) \(heading > 0 ? "→" : "←")"
+                                worst[key] = max(worst[key] ?? 0, depth)
+                                if depth > (top?.depth ?? 1) {
+                                    top = (depth, { file in
+                                        (mode, size, state) = (kind, value, display)
+                                        _ = pet.clippedForCheck(area: area, along: along, spot: spot, heading: heading, file: file)
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+                // 1pt는 가장자리 번짐이다
+                let ok = worst.values.allSatisfy { $0 <= 1 }
+                passed = passed && ok
+                print("\(ok ? "✓" : "✗") \(entry.id)\(buddy ? " + 동료" : "")  "
+                      + worst.sorted { $0.key < $1.key }.map { "\($0.key) \(Int($0.value.rounded()))" }.joined(separator: "  "))
+                if let shots {
+                    // 잘리지 않아도 모서리와 끝에 붙은 모습은 눈으로 볼 수 있게 남긴다
+                    (size, state) = (1, .normal(.running))
+                    let name = "\(entry.id.replacingOccurrences(of: ":", with: "-"))\(buddy ? "-buddy" : "")"
+                    mode = .roam
+                    _ = pet.clippedForCheck(area: area, along: area.width, heading: -1, file: shots.appendingPathComponent("\(name)-corner.png"))
+                    mode = .pinned
+                    _ = pet.clippedForCheck(area: area, spot: CGPoint(area.maxX, area.minY), heading: -1,
+                                            file: shots.appendingPathComponent("\(name)-edge.png"))
+                }
+                if let top, let shots {
+                    top.draw(shots.appendingPathComponent("\(entry.id.replacingOccurrences(of: ":", with: "-"))\(buddy ? "-buddy" : "").png"))
+                }
+            }
+        }
+        return passed
     }
 }

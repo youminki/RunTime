@@ -578,6 +578,19 @@ enum StageCheck {
         frames(120)
         check("놓으면 땅으로 떨어진다", model.liftHeight == 0)
         check("러너 몸이 무대 위로 나가지 않는다", model.bodyRect.minY >= 0)
+        // 끝까지 걸어가도 몸과 동료가 무대 밖으로 잘리지 않는다
+        for (code, name) in [(UInt16(123), "왼쪽"), (124, "오른쪽")] {
+            key(code, down: true)
+            var body = model.bodyRect, buddy = (low: CGFloat.infinity, high: -CGFloat.infinity)
+            for _ in 0..<240 {
+                frames(1)
+                body = body.union(model.bodyRect)
+                if let x = model.buddyPosition { buddy = (min(buddy.low, x), max(buddy.high, x)) }
+            }
+            key(code, down: false)
+            check("\(name) 끝까지 걸어도 잘리지 않는다 (몸 \(Int(body.minX))…\(Int(body.maxX)), 동료 \(Int(buddy.low))…\(Int(buddy.high)) / \(Int(size.width)))",
+                  body.minX >= 0 && body.maxX <= size.width && buddy.low >= 20 && buddy.high <= size.width - 20)
+        }
         model.companionOverride = nil
 
         // 비행: 키로 시작하고, 눌러서 오르고, →로 빨라지고, 끝나면 다시 시작하고, esc로 나간다

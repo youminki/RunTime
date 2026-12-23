@@ -843,6 +843,13 @@ if let index = CommandLine.arguments.firstIndex(of: "--pet-cost") {
     app.run()
 }
 
+// 꺼낸 펫 잘림 점검 (`--desktop-pet-clip [폴더 [러너 id…]]`): 러너마다 크기·움직임·방향·자리를 바꿔 그려 창 밖으로 잘리는 몸을 잰다.
+// 창을 띄우지 않는다. 폴더를 주면 러너마다 가장 많이 잘린 장면을 PNG로 남긴다
+if let index = CommandLine.arguments.firstIndex(of: "--desktop-pet-clip") {
+    let args = CommandLine.arguments.dropFirst(index + 1)
+    exit(DesktopPetClipCheck.run(shots: args.first.map { URL(fileURLWithPath: $0) }, only: Array(args.dropFirst())) ? 0 : 1)
+}
+
 // 꺼낸 펫 점검: 실제 창을 띄워 걷기·키·끌기를 보고 마지막 모습을 PNG로 남긴 뒤 종료.
 if let index = CommandLine.arguments.firstIndex(of: "--desktop-pet-check") {
     let app = NSApplication.shared

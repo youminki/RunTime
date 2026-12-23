@@ -560,7 +560,9 @@ final class StageModel: ObservableObject {
 
     /// 이번 프레임의 자유 이동. 걷는 중인지 돌려준다.
     private func updateRoam(dt: CGFloat, size: CGSize, groundY: CGFloat, base: CGFloat, date: Date) -> Bool {
-        let range = (24 - base)...(size.width - 24 - base)
+        // 몸 폭의 반만큼 떨어져야 왼쪽·오른쪽 끝에서 잘리지 않는다. 기본 자리(0)는 늘 갈 수 있게 둔다
+        let margin = max(24, lastBody.width / 2 + 4)
+        let range = min(margin - base, 0)...max(size.width - margin - base, 0)
         var velocity: CGFloat = 0
         if let dragPoint, let grab {
             let target = min(max(dragPoint.x - grab.width - base, range.lowerBound), range.upperBound)
@@ -967,7 +969,9 @@ final class StageModel: ObservableObject {
         let target = lead.x - lead.facing * (bodyWidth / 2 + 28)
         let x = buddyX ?? target
         let velocity = min(max((target - x) * 6, -240), 240)
-        let next = x + velocity * dt
+        // 러너가 끝에서 돌아서면 뒤따르는 자리가 무대 밖이라, 동료 몸이 잘리지 않는 데까지만 간다
+        let half = 44 / FittedRig.targetHeight * FittedRig.targetWidth / 2
+        let next = min(max(x + velocity * dt, half), lastSize.width - half)
         buddyX = next
         // 동료는 러너보다 작아 같은 높이를 뛰면 붕 떠 보여서 덜 뛴다
         let height = lead.lift * 0.6

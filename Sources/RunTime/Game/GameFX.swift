@@ -146,11 +146,7 @@ enum GameFX {
     static func drawCompanion(_ character: RunnerCharacter, feet: CGPoint, height: CGFloat, phase: CGFloat, moving: Bool,
                               jump: CGFloat? = nil, facing: CGFloat = 1, theme: SpriteTheme = .auto,
                               gesture: CharacterPose? = nil, _ cg: CGContext) {
-        var pose = gesture ?? CharacterPose(activity: moving ? .run : .stand, phase: phase)
-        pose.jump = jump ?? pose.jump
-        var transform = CharacterTransform()
-        transform.scaleX = facing < 0 ? -1 : 1
-        let scene = CharacterScene(rig: character.rig, pose: pose, transform: transform)
+        let scene = companionScene(character, phase: phase, moving: moving, jump: jump, facing: facing, gesture: gesture)
         let scale = height / FittedRig.targetHeight
         cg.saveGState()
         cg.translateBy(x: feet.x - FittedRig.targetCenterX * scale, y: feet.y - Stage.ground * scale)
@@ -159,6 +155,24 @@ enum GameFX {
         scene.draw(in: cg, look: CharacterLook(rich: true, palette: rich.richPalette(character.rig.palette, phase: 0),
                                                tint: .white, outline: max(0.32, 1.1 / scale)))
         cg.restoreGState()
+    }
+
+    /// 같은 장면의 동료 몸이 차지하는 자리 (발에서 잰 pt, 아래로 +). 화면 끝에서 잘리지 않게 옮길 때 쓴다.
+    static func companionBody(_ character: RunnerCharacter, height: CGFloat, phase: CGFloat, moving: Bool, jump: CGFloat? = nil,
+                              facing: CGFloat = 1, gesture: CharacterPose? = nil) -> CGRect {
+        let body = companionScene(character, phase: phase, moving: moving, jump: jump, facing: facing, gesture: gesture).placedBounds
+        let scale = height / FittedRig.targetHeight
+        return CGRect(x: (body.minX - FittedRig.targetCenterX) * scale, y: (body.minY - Stage.ground) * scale,
+                      width: body.width * scale, height: body.height * scale)
+    }
+
+    private static func companionScene(_ character: RunnerCharacter, phase: CGFloat, moving: Bool, jump: CGFloat?, facing: CGFloat,
+                                       gesture: CharacterPose?) -> CharacterScene {
+        var pose = gesture ?? CharacterPose(activity: moving ? .run : .stand, phase: phase)
+        pose.jump = jump ?? pose.jump
+        var transform = CharacterTransform()
+        transform.scaleX = facing < 0 ? -1 : 1
+        return CharacterScene(rig: character.rig, pose: pose, transform: transform)
     }
 
     // MARK: 주변 효과
