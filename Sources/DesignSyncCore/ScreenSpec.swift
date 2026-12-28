@@ -167,9 +167,12 @@ public struct ChangelogEntry: Codable, Equatable, Hashable, Sendable {
     /// 경로 마디 가운데 이름이 맞는 곳까지 잘라 돌려준다 (`대응 > 조치 티켓`). `[4.2]` 같은 버전은 뺀다.
     public func menus(in paths: Set<String>) -> [String] {
         let pattern = try! NSRegularExpression(pattern: "\\[([^\\]]+)\\]")
-        let labels = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            .compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } }
-            .filter { $0.range(of: "^[\\d.\\s]+$", options: .regularExpression) == nil }
+        var labels: [String] = []
+        for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range(at: 1), in: text) else { continue }
+            let label = String(text[range])
+            if label.range(of: "^[\\d.\\s]+$", options: .regularExpression) == nil { labels.append(label) }
+        }
         let squeeze = { (value: String) in value.filter { !$0.isWhitespace && $0 != "·" && $0 != "/" } }
         var found: [String] = []
         for label in labels {

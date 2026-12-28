@@ -253,8 +253,13 @@ private final class TextClipEditorController: NSObject, NSTextViewDelegate, NSWi
     }
 
     private var writingToolsAvailable: Bool {
+        // NSWritingToolsCoordinator는 macOS 15.2 SDK(Swift 6.0.3)부터 있어, 옛 Xcode에서는 컴파일러 조건으로 뺀다
+        #if compiler(>=6.0.3)
         guard #available(macOS 15.2, *) else { return false }
         return NSWritingToolsCoordinator.isWritingToolsAvailable
+        #else
+        return false
+        #endif
     }
 
     private func toolbarTextButton(_ title: String,
@@ -323,9 +328,11 @@ private final class TextClipEditorController: NSObject, NSTextViewDelegate, NSWi
     }
 
     @objc private func showWritingTools() {
+        #if compiler(>=6.0.3)
         guard #available(macOS 15.2, *), NSWritingToolsCoordinator.isWritingToolsAvailable else { return }
         panel.makeFirstResponder(textView)
         textView.showWritingTools(nil)
+        #endif
     }
 
     @objc private func toggleBold() {

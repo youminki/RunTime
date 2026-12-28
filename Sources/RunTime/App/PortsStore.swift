@@ -201,7 +201,12 @@ final class PortsStore: ObservableObject {
             }
             return PortServer(root: withArgv(group.root), chain: group.chain.map(withArgv), ports: group.ports)
         }
-        let pids = Set(groups.flatMap { [$0.root.pid] + $0.ports.map(\.pid) }).sorted().map(String.init).joined(separator: ",")
+        var pidSet = Set<Int>()
+        for group in groups {
+            pidSet.insert(group.root.pid)
+            for port in group.ports { pidSet.insert(port.pid) }
+        }
+        let pids = pidSet.sorted().map { String($0) }.joined(separator: ",")
         let cwds = PortScan.parse(cwd: run("/usr/sbin/lsof", ["-b", "-w", "-nP", "-a", "-d", "cwd", "-F", "pn", "-p", pids]) ?? "")
         let servers = groups.map { group -> Server in
             let listener = group.listener
