@@ -422,4 +422,24 @@ private let sample = """
         #expect(HostsFile.note("임시 ~2026-11-01", until: "2026-12-31") == "임시 · ~2026-12-31")
         #expect(HostsFile.note("임시 ~2026-11-01", until: nil) == "임시")
     }
+
+    @Test func ipv6SpellingsAreTheSameAddress() {
+        #expect(HostsFile.sameIP("2001:DB8:0:0::1", "2001:db8::1"))
+        #expect(HostsFile.sameIP("fe80::1%lo0", "FE80:0::1%lo0"))
+        #expect(!HostsFile.sameIP("fe80::1%lo0", "fe80::1%en0"))
+        #expect(!HostsFile.sameIP("2001:db8::1", "2001:db8::2"))
+        #expect(!HostsFile.sameIP("203.0.113.1", "203.0.113.2"))
+        let file = HostsFile("2001:db8::1 six.example.com\n")
+        let plan = file.additionPlan([
+            .init(ip: "2001:DB8:0::1", names: ["six.example.com", "new.example.com"]),
+            .init(ip: "2001:db8::1", names: ["new.example.com"]),
+        ])
+        #expect(plan.entries.map(\.status) == [.exists, .new, .exists])
+        #expect(file.conflicts(name: "six.example.com", ip: "2001:DB8:0::1").isEmpty)
+        let twice = HostsFile("2001:db8::1 six.example.com\n2001:DB8:0::1 six.example.com\n")
+        #expect(HostsDoctor.issues(in: twice).map(\.kind) == [.duplicate])
+        #expect(HostsDoctor.issues(in: HostsFormatter.organized(twice)).isEmpty)
+        let probe = HostProbe(name: "a.test", ip: "2001:DB8:0::1", resolved: ["2001:db8::1"], https: .open, http: .open, status: 200)
+        #expect(probe.verdict().level == .ok)
+    }
 }

@@ -107,13 +107,13 @@ extension HostsFile {
             var names: [String] = []
             for name in record.names {
                 let key = name.lowercased()
-                let same = existing.filter { $0.name.lowercased() == key && $0.ip == record.ip }
+                let same = existing.filter { $0.name.lowercased() == key && Self.sameIP($0.ip, record.ip) }
                 // hosts는 IPv4와 IPv6를 따로 푸니 같은 종류끼리만 견준다
                 let others = record.enabled ? existing.filter {
-                    $0.enabled && $0.name.lowercased() == key && $0.ip != record.ip && $0.ip.contains(":") == record.ip.contains(":")
+                    $0.enabled && $0.name.lowercased() == key && !Self.sameIP($0.ip, record.ip) && $0.ip.contains(":") == record.ip.contains(":")
                 } : []
                 let status: AddPlan.Status
-                if !seen.insert(record.ip + " " + key).inserted || same.contains(where: \.enabled) || (!same.isEmpty && !record.enabled) {
+                if !seen.insert(Self.canonical(record.ip) + " " + key).inserted || same.contains(where: \.enabled) || (!same.isEmpty && !record.enabled) {
                     status = .exists
                 } else if let off = same.first {
                     status = .reenable
@@ -135,7 +135,7 @@ extension HostsFile {
     /// `item` 말고 같은 이름을 다른 주소로 켜 둔 항목.
     public func conflicts(name: String, ip: String, except item: Item? = nil) -> [Item] {
         items.filter {
-            $0.enabled && $0.id != item?.id && $0.name.lowercased() == name.lowercased() && $0.ip != ip
+            $0.enabled && $0.id != item?.id && $0.name.lowercased() == name.lowercased() && !Self.sameIP($0.ip, ip)
                 && $0.ip.contains(":") == ip.contains(":")
         }
     }

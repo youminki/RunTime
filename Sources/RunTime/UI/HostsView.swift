@@ -833,7 +833,7 @@ private struct HostRow: View {
     }
 
     private func resolution(_ addresses: [String]) -> some View {
-        let matches = addresses.contains(item.ip)
+        let matches = addresses.contains { HostsFile.sameIP($0, item.ip) }
         let text = addresses.isEmpty ? "풀리지 않음" : matches ? "맥도 같은 주소로 엶" : "맥은 다른 주소로 엶: \(addresses.joined(separator: ", "))"
         return Text(text).font(WL.caption).foregroundStyle(matches ? WL.done : WL.waiting).lineLimit(1)
             .tip(matches ? "hosts대로 열립니다" : "hosts와 다른 주소로 열립니다. 같은 이름의 다른 줄, VPN의 DNS, 저장하지 않은 변경을 확인하세요")
@@ -1106,7 +1106,7 @@ private struct HostsAddSheet: View {
                 Text("호스트 추가").font(WL.title)
                 Spacer()
                 if form.text.isEmpty, let lines = clipboardLines {
-                    Button { form.text = lines.text } label: { Label("클립보드의 \(lines.count)줄 붙여 넣기", systemImage: "doc.on.clipboard") }
+                    Button { form.text = lines.text } label: { Label("클립보드의 \(lines.count)줄 붙여넣기", systemImage: "doc.on.clipboard") }
                         .buttonStyle(TextLinkButtonStyle())
                 }
             }

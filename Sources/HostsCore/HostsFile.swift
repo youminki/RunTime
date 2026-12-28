@@ -119,6 +119,19 @@ public struct HostsFile: Equatable {
         return inet_pton(AF_INET6, bare, &address) == 1
     }
 
+    /// 같은 주소인지. IPv6는 `2001:DB8:0:0::1`과 `2001:db8::1`처럼 여러 꼴로 적는다.
+    public static func sameIP(_ a: String, _ b: String) -> Bool { a == b || canonical(a) == canonical(b) }
+
+    static func canonical(_ ip: String) -> String {
+        guard ip.contains(":") else { return ip }
+        let parts = ip.split(separator: "%", maxSplits: 1).map(String.init)
+        var address = in6_addr()
+        var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        guard let bare = parts.first, inet_pton(AF_INET6, bare, &address) == 1,
+              inet_ntop(AF_INET6, &address, &text, socklen_t(INET6_ADDRSTRLEN)) != nil else { return ip }
+        return ([String(cString: text)] + parts.dropFirst()).joined(separator: "%")
+    }
+
     /// 끝에 점을 붙인 완전한 이름(`a.example.com.`)도 받는다.
     public static func isHostname(_ text: String) -> Bool {
         let name = text.hasSuffix(".") ? String(text.dropLast()) : text

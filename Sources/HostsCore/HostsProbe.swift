@@ -42,7 +42,7 @@ public struct HostProbe: Equatable, Sendable {
     public func verdict(now: Date = Date()) -> Verdict {
         func problem(_ label: String, _ detail: String) -> Verdict { Verdict(level: .problem, label: label, detail: detail) }
         func warning(_ label: String, _ detail: String) -> Verdict { Verdict(level: .warning, label: label, detail: detail) }
-        if !resolved.isEmpty, !resolved.contains(ip) {
+        if !resolved.isEmpty, !resolved.contains(where: { HostsFile.sameIP($0, ip) }) {
             return problem("다른 주소로 풀림", "hosts에는 \(ip)인데 맥은 다른 주소(\(resolved.joined(separator: ", ")))로 엽니다. 같은 이름의 다른 줄이나 VPN의 DNS를 확인하세요")
         }
         if https == .silent, http == .silent {

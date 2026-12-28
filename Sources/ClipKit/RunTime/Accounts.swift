@@ -90,6 +90,7 @@ final class AccountStore: ObservableObject {
                 return existing
             }
         }
+        if let twin = twins(title: title, username: username, site: site).first(where: { secrets.read($0.id.uuidString) == password }) { return twin }
         let account = Account(title: title.isEmpty ? (CredentialParser.host(of: site) ?? site) : title,
                               username: username, site: site, appBundleID: appBundleID, submit: submit)
         guard secrets.write(password, account.id.uuidString) else { return nil }
@@ -108,16 +109,16 @@ final class AccountStore: ObservableObject {
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let site = site.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existing = duplicate(username: username, site: site)
+        let existing = duplicate(username: username, site: site).map { [$0] } ?? twins(title: trimmedTitle, username: username, site: site)
         let candidate = Account(title: trimmedTitle.isEmpty ? (CredentialParser.host(of: site) ?? site) : trimmedTitle,
                                 username: username, site: site)
         let secrets = UncheckedSendable(value: self.secrets)
         Self.keychainQueue.async {
-            let same = existing.map { secrets.value.read($0.id.uuidString) == password } ?? false
-            let written = same || secrets.value.write(password, candidate.id.uuidString)
+            let same = existing.first { secrets.value.read($0.id.uuidString) == password }
+            let written = same != nil || secrets.value.write(password, candidate.id.uuidString)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if same { completion(existing, false); return }
+                    if let same { completion(same, false); return }
                     guard written else { completion(nil, false); return }
                     self.accounts.insert(candidate, at: 0)
                     self.persist()
@@ -156,6 +157,14 @@ final class AccountStore: ObservableObject {
         guard let key = Self.siteKey(site) else { return nil }
         let user = username.lowercased()
         return accounts.first { $0.username.lowercased() == user && Self.siteKey($0.site) == key }
+    }
+
+    /// 사이트를 모르는 계정 가운데 제목과 아이디가 같은 것. 다른 곳의 계정일 수도 있어 비밀번호까지 같을 때만 같은 계정으로 본다.
+    private func twins(title: String, username: String, site: String) -> [Account] {
+        guard Self.siteKey(site) == nil else { return [] }
+        return accounts.filter {
+            Self.siteKey($0.site) == nil && $0.username.lowercased() == username.lowercased() && $0.title.lowercased() == title.lowercased()
+        }
     }
 
     private static func siteKey(_ site: String) -> String? {

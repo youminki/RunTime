@@ -47,6 +47,23 @@ import Testing
         #expect(store.password(for: first) == nil)
     }
 
+    @Test func accountWithoutSiteIsNotSavedTwice() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clip-accounts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        ClipRuntime.secrets = .memory()
+        let store = AccountStore(folder: folder)
+        let first = try #require(store.save(title: "사내 VPN", username: "kim", password: "Vpn!pass1"))
+        let again = try #require(store.save(title: "사내 VPN", username: "KIM", password: "Vpn!pass1"))
+        #expect(first.id == again.id && store.accounts.count == 1)
+        // 비밀번호나 제목이 다르면 다른 곳의 계정일 수 있어 덮지 않는다
+        let other = try #require(store.save(title: "사내 VPN", username: "kim", password: "Vpn!pass2"))
+        #expect(other.id != first.id && store.password(for: first) == "Vpn!pass1")
+        // 비밀번호만 다른 계정이 앞에 있어도 같은 계정을 찾는다
+        #expect(store.save(title: "사내 VPN", username: "kim", password: "Vpn!pass1")?.id == first.id)
+        store.save(title: "금고", username: "kim", password: "Vpn!pass1")
+        #expect(store.accounts.count == 3)
+    }
+
     @Test func matchingWindowComesFirst() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clip-accounts-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

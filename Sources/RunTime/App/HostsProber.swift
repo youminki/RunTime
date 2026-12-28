@@ -32,7 +32,7 @@ enum HostsProber {
         async let http = port(ip, 80)
         var result = HostProbe(name: name, ip: ip, resolved: await resolved, https: await https, http: await http)
         // 맥이 다른 주소로 풀면 이름으로 보낸 요청은 이 줄의 서버로 가지 않아 보지 않는다
-        guard result.resolved.isEmpty || result.resolved.contains(ip) else { return result }
+        guard result.resolved.isEmpty || result.resolved.contains(where: { HostsFile.sameIP($0, ip) }) else { return result }
         if result.https == .open {
             let web = await secureHead(name)
             result.status = web.status

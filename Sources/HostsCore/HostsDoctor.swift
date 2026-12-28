@@ -59,7 +59,7 @@ public enum HostsDoctor {
                     issues.append(.init(kind: .suspiciousIP, line: index, message: "\(record.ip): \(hint)의 오타로 보입니다"))
                 }
                 for name in record.names {
-                    let pair = record.ip + " " + name.lowercased()
+                    let pair = HostsFile.canonical(record.ip) + " " + name.lowercased()
                     if let first = seenPairs[pair] {
                         issues.append(.init(kind: .duplicate, line: index, message: "\(name): \(first + 1)번째 줄과 같습니다"))
                     } else {
@@ -67,7 +67,7 @@ public enum HostsDoctor {
                     }
                     if record.enabled {
                         let key = name.lowercased() + (record.ip.contains(":") ? "/6" : "/4")
-                        if let first = firstEnabled[key], first.ip != record.ip {
+                        if let first = firstEnabled[key], !HostsFile.sameIP(first.ip, record.ip) {
                             issues.append(.init(kind: .conflict, line: index,
                                                 message: "\(name): \(first.line + 1)번째 줄에서 다른 주소(\(first.ip))로 켜져 있습니다. 둘 다 켜 두면 어느 주소로 열릴지 알 수 없어 하나만 켜 두세요"))
                         } else if firstEnabled[key] == nil {

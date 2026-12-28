@@ -62,7 +62,7 @@ public enum HostsFormatter {
         var output = groups.map { Group(title: $0.title, notes: $0.notes, leftovers: $0.leftovers) }
         for (groupIndex, group) in groups.enumerated() {
             for item in group.items {
-                let key = item.ip + " " + item.name.lowercased()
+                let key = HostsFile.canonical(item.ip) + " " + item.name.lowercased()
                 if let at = seen[key] {
                     let kept = output[at.group].items[at.item]
                     output[at.group].items[at.item] = HostsFile.Item(line: kept.line, slot: kept.slot, ip: kept.ip, name: kept.name,
@@ -99,7 +99,7 @@ public enum HostsFormatter {
         var result: [String: Set<String>] = [:]
         for line in file.lines {
             guard let record = line.record, record.enabled else { continue }
-            for name in record.names { result[name.lowercased(), default: []].insert(record.ip) }
+            for name in record.names { result[name.lowercased(), default: []].insert(HostsFile.canonical(record.ip)) }
         }
         return result
     }
