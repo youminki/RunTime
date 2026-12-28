@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import SearchCore
 
 /// 펫 만들기. 설명과 참고 그림(세 장까지)을 받아 이 Mac에서 FLUX.2 klein 4B(Apache 2.0)로 Petdex 규격 펫을 늘 새로 그린다.
 /// 참고 그림이 없으면 Claude가 생김새를 영어로 정리해 그 글로 그린다. Petdex에서 고르는 일은 'Petdex에서 받기'가 맡는다.
@@ -194,7 +195,7 @@ final class PetFactory: ObservableObject {
                 guard self.job == current else { return }
                 switch result {
                 case .submitted:
-                    self.state = .done("'\(last.pet.name)'을(를) Petdex에 올렸습니다. 심사가 끝나면 이메일로 알려 주고, 그 뒤 누구나 받을 수 있습니다")
+                    self.state = .done("'\(last.pet.name)'\(Josa.of(last.pet.name, .eul)) Petdex에 올렸습니다. 심사가 끝나면 이메일로 알려 주고, 그 뒤 누구나 받을 수 있습니다")
                 case .web:
                     self.state = .done("Node가 없어 웹으로 올립니다. 다운로드 폴더의 zip을 열린 Petdex 페이지에 끌어다 놓아 주세요")
                 case .failed(let reason):
@@ -447,8 +448,8 @@ final class PetFactory: ObservableObject {
                     }
                     self.lastMade = Made(pet: pet, description: description, references: references, folder: folder)
                     self.state = .done(self.guessing
-                        ? "'\(pet.name)'을(를) 그려 러너로 골랐습니다. 원작과 다르면 참고 그림을 넣고 다시 그려 보세요"
-                        : "'\(pet.name)'을(를) 그려 러너로 골랐습니다")
+                        ? "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 러너로 골랐습니다. 원작과 다르면 참고 그림을 넣고 다시 그려 보세요"
+                        : "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 러너로 골랐습니다")
                 case .failure(let error):
                     self.state = .failed(error.localizedDescription)
                     ProblemReporter.screen("펫 만들기", "그린 펫을 가져오지 못함", detail: "오류: \(error)")
@@ -577,8 +578,7 @@ final class PetFactory: ObservableObject {
         let manager = FileManager.default
         let python = Self.venv.appendingPathComponent("bin/python")
         if !manager.isExecutableFile(atPath: python.path) || (try? shellRun([python.path, "-c", "import mflux"])) == nil {
-            let free = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                .volumeAvailableCapacityForImportantUsage ?? .max
+            let free = DiskSpace.free(at: NSHomeDirectory()) ?? .max
             guard Double(free) / 1e9 > Self.setupSize + 2 else { throw Failure.noSpace(Self.setupSize + 2) }
             guard let system = Self.systemPython() else { throw Failure.noPython }
             progress("처음 한 번 그림 도구를 받는 중입니다 (약 1GB)…", done: 0, total: 9, job: current)
@@ -741,7 +741,7 @@ final class PetWatcher {
             store.importLocal(from: pet.folder) { [weak self] result in
                 if case .success(let imported) = result {
                     self?.settings?.customRunnerID = PetdexStore.storageID(imported.slug)
-                    PetFactory.shared.announce("새 펫 '\(imported.name)'을(를) 데려왔습니다")
+                    PetFactory.shared.announce("새 펫 '\(imported.name)'\(Josa.of(imported.name, .eul)) 데려왔습니다")
                 }
             }
         }

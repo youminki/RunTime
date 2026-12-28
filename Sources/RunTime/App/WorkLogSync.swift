@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SearchCore
 import Security
 import UsageCore
 import WorkLogCore
@@ -1394,7 +1395,7 @@ final class WorkLogSync: ObservableObject {
                 result.failures.append("#\(update.issue) 상태가 바뀌었는지 확인하지 못함")
                 extra.status = nil
             } else if let after, after.statusID != wanted.id {
-                result.failures.append("#\(update.issue) 상태는 레드마인 워크플로가 막아 '\(after.status)'에 그대로 둠 ('\(wanted.name)'(으)로 못 바꿈)")
+                result.failures.append("#\(update.issue) 상태는 레드마인 워크플로가 막아 '\(after.status)'에 그대로 둠 ('\(wanted.name)'\(Josa.of(wanted.name, .ro)) 못 바꿈)")
                 if let from = current?.statusID, from == after.statusID { result.blocked = (from, wanted.id) }
                 extra.status = nil
             }
@@ -1541,7 +1542,8 @@ final class WorkLogSync: ObservableObject {
         // 같은 주소라도 내 일감 받기와 번호로 찾기를 가리게 물음표 뒤 칸 이름과 부른 함수를 남긴다 (값은 남기지 않는다)
         let names = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) } ?? []
         let query = names.isEmpty ? "" : "?" + names.joined(separator: ",")
-        Diagnostics.record("레드마인 요청", "\(method) \(path)\(query) → \(status.map(String.init) ?? "응답 없음") · \(function) · \(shape)")
+        Diagnostics.record("레드마인 요청", "\(method) \(path)\(query) → \(status.map(String.init) ?? "응답 없음") · \(function) · \(shape)",
+                           collapsing: true)
         if let error, !ProblemReporter.shouldReport(error) { return }
         // 앱이 고칠 것만 알린다: 응답을 못 읽음(2xx), 요청이 틀림(400), 값이 틀림(422).
         // 키·권한·없는 일감(401·403·404·405), 프록시 인증(407), 한도(429), 사내 서버·VPN 게이트웨이(5xx)는 그 Mac과 회사 사정이다

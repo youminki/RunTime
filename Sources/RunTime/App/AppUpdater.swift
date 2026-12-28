@@ -441,6 +441,7 @@ final class AppUpdater: ObservableObject {
         guard let build, canCheck, state != .updating, state != .checking else { return }
         // .updating으로 바꾸기 전에 잡아 둬야 미룰 때 원래 상태로 돌아간다 (안 그러면 설치 중에 멈춰 확인도 다시 못 한다)
         let previous = state
+        let couldRetry = installFailed
         isSilent = automatic
         installFailed = false
         state = .updating
@@ -461,12 +462,18 @@ final class AppUpdater: ObservableObject {
                     self.blockedAt = nil
                     self.launchInstall(build, target: target, automatic: automatic, inWorktree: true)
                 case .wait(let reason)?:
-                    // 개발 중인 클론은 실패로 남기지 않는다. 커밋하거나 브랜치를 돌려 놓으면 다음 확인 때 받는다
-                    Diagnostics.record("업데이트", "미룸: \(reason)")
+                    // 기다리면 풀리는 까닭은 실패로 남기지 않고 다음 확인 때 다시 받는다
+                    Diagnostics.record("업데이트", "미룸: \(reason)", collapsing: true)
                     self.blocked = reason
                     self.blockedAt = Date()
                     self.progress = nil
-                    self.state = previous
+                    // 실패한 뒤 다시 누른 것이면 옛 까닭 대신 지금 까닭을 보이고 다시 시도할 수 있게 둔다
+                    if case .failed = previous {
+                        self.state = .failed(reason)
+                        self.installFailed = couldRetry
+                    } else {
+                        self.state = previous
+                    }
                 case .broken(let reason)?:
                     self.fail(reason, target: target, automatic: automatic)
                 }
@@ -477,6 +484,7 @@ final class AppUpdater: ObservableObject {
     private func fail(_ reason: String, target: String?, automatic: Bool, kind: ProblemReporter.Kind = .failed) {
         Diagnostics.record("업데이트", (automatic ? "자동 " : "") + "실패: \(reason)")
         if !Self.isLocalSigningProblem(reason) { ProblemReporter.send(kind, reason) }
+        blocked = nil
         state = .failed(reason)
         installFailed = true
         stopProgress()
@@ -522,6 +530,9 @@ final class AppUpdater: ObservableObject {
            Date().timeIntervalSince(made) < 30 * 60 {
             return .wait("다른 설치가 진행 중이라 끝난 뒤 받습니다.")
         }
+        // 빌드하다 디스크가 차면 실패로 남아 그 버전을 저절로 다시 받지 않는다. 시작하기 전에 미룬다
+        // 전용 폴더와 앱은 홈 쪽 볼륨에 놓여 클론과 다를 수 있다
+        if let free = [path, NSHomeDirectory()].compactMap(DiskSpace.free(at:)).min(), free < 2_000_000_000 { return .wait("디스크에 빈 공간이 2GB보다 적습니다. 비운 뒤 다시 받으세요.") }
         // 업데이트 전용 폴더에서 설치한 빌드는 늘 그 폴더에서 다시 받는다 (브랜치 없이 커밋을 꺼내 두므로)
         if path == worktreePath { return .busy("업데이트 전용 폴더에서 설치한 빌드라") }
         guard branch == build.branch else { return .busy("클론이 \(branch) 브랜치에 있어") }

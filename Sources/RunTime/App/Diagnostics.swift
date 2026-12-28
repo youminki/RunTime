@@ -1,4 +1,5 @@
 import AppKit
+import ReportCore
 
 /// 다른 Mac에서 생긴 문제를 나중에 그 자리에서 볼 수 있게 남기는 기록.
 /// 그 Mac의 `~/Library/Logs/RunTime/events.log`에만 쓰고 어디로도 보내지 않는다. 키·토큰·일지 내용은 넣지 않는다.
@@ -18,7 +19,18 @@ enum Diagnostics {
     }()
 
     /// `2026-10-21 13:40:02 [업데이트] 미룸: …`
-    static func record(_ area: String, _ message: String) {
+    /// `collapsing`이면 되풀이되는 같은 글은 가끔만 적는다.
+    static func record(_ area: String, _ message: String, collapsing: Bool = false) {
+        guard collapsing else { return write(area, message) }
+        queue.async {
+            if let text = repeats.pass(message, in: area, at: Date()) { write(area, text) }
+        }
+    }
+
+    /// queue 전용.
+    private static var repeats = RepeatFilter()
+
+    private static func write(_ area: String, _ message: String) {
         let line = "\(stamp.string(from: Date())) [\(area)] \(message.replacingOccurrences(of: "\n", with: " "))\n"
         queue.async {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
