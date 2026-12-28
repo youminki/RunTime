@@ -84,6 +84,8 @@ final class UsageEngine: ObservableObject {
     private var publishedPace: (state: CatState, tempo: Double)?
     /// workQueue 전용. Claude와 타자가 각각 마지막으로 정한 단계. 단계 내림 여유를 출처마다 따로 본다.
     private var paceSources = Pace.Input.Sources()
+    private var steadier = PaceSteadier()
+    private var steadyCheckScheduled = false
     private let provider = OAuthUsageProvider()
     private let workQueue = DispatchQueue(label: "runtime.engine", qos: .utility)
     private var jsonlTimer: DispatchSourceTimer?
@@ -297,6 +299,7 @@ final class UsageEngine: ObservableObject {
         let pollInterval: TimeInterval
         let typingRunner: Bool
         var runnerSpeed: Double
+        var liveliness: Liveliness
 
         init(_ settings: AppSettings) {
             officialEnabled = settings.officialEnabled
@@ -307,6 +310,7 @@ final class UsageEngine: ObservableObject {
             pollInterval = settings.pollInterval
             typingRunner = settings.typingRunnerEnabled
             runnerSpeed = settings.runnerSpeed
+            liveliness = settings.liveliness
         }
     }
 
@@ -320,9 +324,12 @@ final class UsageEngine: ObservableObject {
         // 테마·메뉴바 표시처럼 틱과 무관한 설정은 건너뛴다. BurnRateMeter가 틱 단위 EMA라 틱이 늘면 속도가 달라진다.
         guard new != old else { return }
         config = new
-        // 배율만 바꿨으면 단계만 다시 정한다. 틱을 더 돌리면 EMA 표본이 늘어 사용량 속도가 달라진다
+        // 앞 설정에서 붙잡던 단계를 잇지 않고 새 설정의 단계로 바로 간다
+        if new.liveliness != old.liveliness || new.sensitivity != old.sensitivity { steadier = PaceSteadier() }
+        // 배율이나 활발함만 바꿨으면 단계만 다시 정한다. 틱을 더 돌리면 EMA 표본이 늘어 사용량 속도가 달라진다
         var speedOnly = new
         speedOnly.runnerSpeed = old.runnerSpeed
+        speedOnly.liveliness = old.liveliness
         if speedOnly == old {
             updatePace(now: Date())
             return
@@ -450,6 +457,7 @@ final class UsageEngine: ObservableObject {
 
         // 새 세션은 공식 창으로만 센다. 로컬 블록과 섞으면 공식 값이 오가며 창이 바뀐 것처럼 보인다
         let window = result.sessionResetsAt.map(LimitAlertTracker.windowId(resetsAt:))
+        reactions.use(config.liveliness)
         let reaction = reactions.update(.init(rate: rate, runThreshold: thresholds.run, idleSeconds: idle,
                                               sessionPercent: result.session?.percent, sessionWindow: window,
                                               activeProjects: activeProjects, now: now))
@@ -503,8 +511,18 @@ final class UsageEngine: ObservableObject {
                                      waiting: claude.waiting, previous: paceSources),
                                claude: thresholds, keys: keys)
         paceSources = decided.sources
-        let pace = (state: decided.state,
-                    tempo: Pace.scaledTempo(decided.tempo, state: decided.state, speed: config.runnerSpeed))
+        let steady = steadier.steady(decided.state, tempo: decided.tempo, cruise: Pace.isNight(now) ? Pace.nightTempo : 1,
+                                     style: config.liveliness, now: now)
+        if let due = steadier.nextCheck, !steadyCheckScheduled {
+            steadyCheckScheduled = true
+            workQueue.asyncAfter(deadline: .now() + max(due.timeIntervalSince(now), 0) + 0.05) { [weak self] in
+                guard let self else { return }
+                self.steadyCheckScheduled = false
+                self.updatePace(now: Date())
+            }
+        }
+        let pace = (state: steady.state,
+                    tempo: Pace.scaledTempo(steady.tempo, state: steady.state, speed: config.runnerSpeed))
         if let last = publishedPace, last.state == pace.state, abs(last.tempo - pace.tempo) <= 0.02 { return }
         publishedPace = pace
         DispatchQueue.main.async {

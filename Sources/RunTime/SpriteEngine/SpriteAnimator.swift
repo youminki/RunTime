@@ -25,6 +25,7 @@ final class SpriteAnimator {
     var themeProvider: () -> SpriteTheme = { .auto }
     var smoothnessProvider: () -> SpriteSmoothness = { .smooth }
     var tricksEnabledProvider: () -> Bool = { true }
+    var livelinessProvider: () -> Liveliness = { .normal }
     /// 메뉴바에 사용률 숫자가 러너 바로 옆에 붙어 있는지. 그러면 몸 오른쪽으로 나가는 효과를 뺀다.
     var compactProvider: () -> Bool = { false }
     /// 레이어 크기. 프레임을 이 픽셀 크기 그대로 그린다.
@@ -69,7 +70,7 @@ final class SpriteAnimator {
                 if perform(.wakeUp) { return }
             case (false, .normal(.sleeping)):
                 if perform(.fallAsleep) { return }
-            case (false, .normal(.rainbow)):
+            case (false, .normal(.rainbow)) where livelinessProvider().celebratesTopSpeed:
                 if perform(.celebrate) { return }
             case (_, .normal(.waiting)):
                 // 승인을 기다리기 시작하면 깡충 뛰어 눈길을 끈다
@@ -116,10 +117,16 @@ final class SpriteAnimator {
         }
     }
 
+    /// Claude 작업이 끝났을 때의 동작. 차분하면 오래 걸린 작업에만 손을 흔든다.
+    static func trick(turnIsLong long: Bool, style: Liveliness) -> Trick? {
+        guard style.greetsShortTurns else { return long ? .greet : nil }
+        return long ? .celebrate : .greet
+    }
+
     /// 깨어 있으면 깨어 있는 동작, 자고 있으면 잠버릇 중 하나.
     func performRandom() {
         guard let display else { return }
-        let awake = Pace.isNight(Date()) ? Trick.night : Trick.awake
+        let awake = livelinessProvider() == .calm ? Trick.calm : Pace.isNight(Date()) ? Trick.night : Trick.awake
         let candidates = (display.isAsleep ? Trick.asleep : awake).filter { $0 != lastIdleTrick }
         guard let trick = candidates.randomElement() else { return }
         lastIdleTrick = trick
@@ -288,10 +295,10 @@ final class SpriteAnimator {
 
     // MARK: - 장난 타이머
 
-    /// 25~70초마다 아무 동작이나 한 번. 지침·경고 중에는 쉰다.
-    private func scheduleIdleTrick() {
+    /// 활발함에 맞는 간격마다 아무 동작이나 한 번. 지침·경고 중에는 쉰다.
+    func scheduleIdleTrick() {
         idleTimer?.invalidate()
-        let delay = TimeInterval.random(in: 25...70)
+        let delay = TimeInterval.random(in: livelinessProvider().trickInterval)
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             guard let self else { return }
             if self.tricksEnabledProvider(), self.playing == nil,

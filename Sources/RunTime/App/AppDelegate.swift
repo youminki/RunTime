@@ -105,6 +105,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         animator.tricksEnabledProvider = { [weak self] in
             self?.engine.settings.tricksEnabled ?? true
         }
+        animator.livelinessProvider = { [weak self] in
+            self?.engine.settings.liveliness ?? .normal
+        }
         animator.compactProvider = { [weak self] in self?.currentLabel != nil }
         animator.set(display: .normal(.sleeping))
         // 설정·업무 일지 창이나 파일 고르는 창을 쓰는 중에는 업데이트가 앱을 끄지 않게 본다.
@@ -198,6 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 self?.resizeStatusItem()
             }
             .store(in: &cancellables)
+        engine.settings.$liveliness.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.animator.scheduleIdleTrick() }
+            .store(in: &cancellables)
         engine.settings.$runnerSize.dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.layoutSprite() }
@@ -222,7 +229,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         engine.turnEnded
             .sink { [weak self] turn in
                 guard let self else { return }
-                _ = self.animator.perform(turn.isLong ? .celebrate : .greet)
+                if let trick = SpriteAnimator.trick(turnIsLong: turn.isLong, style: self.engine.settings.liveliness) {
+                    self.animator.perform(trick)
+                }
                 guard self.engine.settings.claudeDoneAlertEnabled, turn.duration >= Self.claudeDoneMinimum,
                       self.popover?.isShown != true,
                       // 무대가 보이면 러너가 말풍선으로 알리니 알림은 보내지 않는다

@@ -779,15 +779,16 @@ final class StageModel: ObservableObject {
     /// 게임 중이면 판을 멈추지 않고 화면 위에 알리고, 아니면 러너가 말한다.
     func claudeFinished(_ turn: TurnEndDetector.FinishedTurn) {
         let name = turn.project.map { " · \($0)" } ?? ""
+        let trick = SpriteAnimator.trick(turnIsLong: turn.isLong, style: AppSettings.shared.liveliness)
         if let game, game.game.phase == .playing {
             game.announce("Claude 작업 끝\(name)")
         } else if let flight, flight.isPlaying {
             flight.announce("Claude 작업 끝\(name)")
         } else if turn.isLong {
-            play(.celebrate)
+            if let trick { play(trick) }
             say("\(Int((turn.duration / 60).rounded()))분짜리 작업 끝\(name)", seconds: 3.5)
         } else {
-            play(.greet)
+            if let trick { play(trick) }
             say("Claude가 끝났습니다\(name)", seconds: 3)
         }
     }

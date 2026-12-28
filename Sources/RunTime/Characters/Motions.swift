@@ -47,6 +47,8 @@ enum Trick: String, CaseIterable {
     static let asleep: [Trick] = [.rollOver, .snore, .dream]
     /// 늦은 밤(자정~새벽 5시)에는 졸린 장난만 한다.
     static let night: [Trick] = [.doze, .stretch, .blink]
+    /// 차분할 때는 몸을 돌리거나 말풍선을 길게 띄우지 않는 것만 한다.
+    static let calm: [Trick] = [.blink, .greet]
     /// 팝오버에서 러너를 눌렀을 때. 같은 것을 연달아 하지 않게 고른다.
     static let petting: [Trick] = [.greet, .hop, .sing]
 

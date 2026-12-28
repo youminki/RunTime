@@ -1139,7 +1139,8 @@ final class DesktopPet {
     /// 혼자 둘 때의 변덕: 가끔 쉬고, 돌아서고, 벽이나 천장에서는 뛰어내린다.
     private func wander(now: Date, display: SpriteDisplay) {
         guard now >= nextWhim, now.timeIntervalSince(lastControl) > 2, trick == nil else { return }
-        nextWhim = now.addingTimeInterval(.random(in: 6...16))
+        let liveliness = AppSettings.shared.liveliness
+        nextWhim = now.addingTimeInterval(.random(in: liveliness.whimInterval))
         if resting {
             resting = false
             return
@@ -1147,7 +1148,7 @@ final class DesktopPet {
         switch Double.random(in: 0...1) {
         case ..<0.18: resting = true
         case ..<0.4: heading = -heading
-        case ..<0.55 where edge != .bottom && modeProvider() == .roam: dropOff()
+        case ..<0.55 where liveliness != .calm && edge != .bottom && modeProvider() == .roam: dropOff()
         default: break
         }
     }
@@ -1558,6 +1559,9 @@ enum DesktopPetCheck {
         // 말풍선이 저절로 닫히는지 볼 때 키보드를 1분 넘게 쓰지 않았다고 시간을 멈추지 않게
         UserPresence.assumesPresent = true
         var failures = 0
+        // 실제 커서가 펫 가까이 있으면 펫이 멈춰 점검이 어긋난다
+        let away = CGPoint(x: -100_000, y: -100_000)
+        pet.pointerForCheck = away
         var gaits: (pet: CGFloat, buddy: CGFloat, petSpeed: CGFloat, buddySpeed: CGFloat) = (0, 0, 0, 0)
         func check(_ name: String, _ ok: Bool) {
             print("\(ok ? "✓" : "✗") \(name)")
@@ -1626,8 +1630,10 @@ enum DesktopPetCheck {
         PetKeys.assumesDown = true
         var start = pet.position
         let steps: [(Double, () -> Void)] = [
-            (1.5, {
-                check("떨어져 내려와 바닥에 선다", pet.position.lift == 0 && pet.edgeName == "bottom")
+            // 디버그 빌드는 그림을 처음 읽느라 1초 가까이 늦게 떨어지기 시작한다. 여기부터 ←를 누를 때까지가 길어지면
+            // 펫이 화면 모서리에 닿아 ←가 듣지 않는다
+            (2.1, {
+                check("떨어져 내려와 바닥에 선다 (높이 \(Int(pet.position.lift)), \(pet.edgeName))", pet.position.lift == 0 && pet.edgeName == "bottom")
                 start = pet.position
             }),
             (1.0, {
@@ -1647,10 +1653,10 @@ enum DesktopPetCheck {
                 check("커서가 가까이 오면 멈추고 첫 클릭부터 받는다 (\(Int(abs(pet.position.x - start.x)))pt)",
                       abs(pet.position.x - start.x) < 1 && pet.takesClicks
                         && pet.panelWindow?.contentView?.acceptsFirstMouse(for: nil) == true)
-                pet.pointerForCheck = nil
+                pet.pointerForCheck = away
                 start = pet.position
             }),
-            (2.5, {
+            (1.9, {
                 check("커서가 떠나면 다시 걷는다 (\(Int(abs(pet.position.x - start.x)))pt)", abs(pet.position.x - start.x) > 20)
                 gaits = pet.gaitForCheck
             }),
@@ -1754,7 +1760,7 @@ enum DesktopPetCheck {
             }),
             (0.3, {
                 pet.snapshot(to: file.deletingPathExtension().appendingPathExtension("hearts.png"))
-                pet.pointerForCheck = nil
+                pet.pointerForCheck = away
                 pet.menu(open: true)
                 display = .normal(.dashing)
                 pet.place(along: 300, heading: 1)
@@ -1846,7 +1852,7 @@ enum DesktopPetCheck {
                 mouse(.leftMouseUp, at: CGPoint(grabbed.x - 120, grabbed.y + 240))
             }),
             (1.5, {
-                pet.pointerForCheck = nil
+                pet.pointerForCheck = away
                 check("한 자리에 머물기면 놓은 자리에 머문다 (높이 \(Int(pet.position.lift)))", pet.position.lift > 150 && pet.edgeName == "free")
                 start = pet.position
             }),

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Combine
 import UsageCore
 
@@ -11,7 +11,7 @@ final class AppSettings: ObservableObject {
     private enum Key: String {
         case officialEnabled, sensitivity, pollInterval, newSessionAlertEnabled, weeklyResetAlertEnabled, claudeDoneAlertEnabled, weeklySummaryEnabled, spriteTheme, typingRunnerEnabled
         case menuBarLabel, menuBarLabelLast, runner, smoothness, tricksEnabled, customRunner, runnerSize, desktopPet
-        case desktopPetSize, desktopPetEdges, desktopPetMode, desktopPetSpot, runnerSpeed
+        case desktopPetSize, desktopPetEdges, desktopPetMode, desktopPetSpot, runnerSpeed, liveliness
     }
 
     private let defaults = UserDefaults.standard
@@ -26,6 +26,9 @@ final class AppSettings: ObservableObject {
     /// 자동으로 정해진 러너 속도에 곱하는 배율 (기본 1배). 달리는 동안에만 적용된다.
     @Published var runnerSpeed: Double { didSet { save(runnerSpeed, .runnerSpeed) } }
     static let runnerSpeedOptions: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// 캐릭터가 얼마나 활발하게 움직이는지.
+    @Published var liveliness: Liveliness { didSet { save(liveliness.rawValue, .liveliness) } }
 
     /// 키보드·마우스 입력에 반응한다 (기본 켬). 타자 빠르기로 움직이고, 마우스만 쓰면 둘러본다.
     @Published var typingRunnerEnabled: Bool { didSet { save(typingRunnerEnabled, .typingRunnerEnabled) } }
@@ -166,6 +169,9 @@ final class AppSettings: ObservableObject {
         pollInterval = poll > 0 ? poll : 3.0
         let speed = d.double(forKey: Key.runnerSpeed.rawValue)
         runnerSpeed = Self.runnerSpeedOptions.contains(speed) ? speed : 1
+        // 고른 적이 없으면 macOS의 '동작 줄이기'를 따른다
+        liveliness = Liveliness(rawValue: string(.liveliness))
+            ?? (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .calm : .normal)
         typingRunnerEnabled = bool(.typingRunnerEnabled, true)
         newSessionAlertEnabled = bool(.newSessionAlertEnabled, false)
         weeklyResetAlertEnabled = bool(.weeklyResetAlertEnabled, false)

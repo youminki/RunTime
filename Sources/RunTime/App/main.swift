@@ -327,7 +327,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--clip-shots") {
 }
 
 // 점검은 실제 설정을 바꾸므로 설치된 앱(번들)에서는 돌리지 않는다. 개발 빌드(`swift run`)는 따로 저장소를 쓴다
-if CommandLine.arguments.contains("--pace-check") || CommandLine.arguments.contains("--typing-count-check"),
+if ["--pace-check", "--liveliness-check", "--typing-count-check"].contains(where: CommandLine.arguments.contains),
    Bundle.main.bundleIdentifier != nil {
     print("설치된 앱에서는 돌리지 않습니다. 개발 빌드(.build/debug/RunTime)로 돌려 주세요.")
     exit(2)
@@ -343,12 +343,12 @@ if CommandLine.arguments.contains("--typing-count-check") {
 }
 
 // 러너 속도 설정 점검. Claude 폴더를 빈 임시 폴더로 바꿔 이 Mac의 Claude 기록과 로그인을 읽지 않는다
-if CommandLine.arguments.contains("--pace-check") {
+if CommandLine.arguments.contains("--pace-check") || CommandLine.arguments.contains("--liveliness-check") {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("runtime-pace-check-\(getpid())")
     try? FileManager.default.createDirectory(at: folder.appendingPathComponent("projects"), withIntermediateDirectories: true)
     setenv("CLAUDE_CONFIG_DIR", folder.path, 1)
     Task { @MainActor in
-        let ok = await PaceCheck.run()
+        let ok = await PaceCheck.run(liveliness: CommandLine.arguments.contains("--liveliness-check"))
         try? FileManager.default.removeItem(at: folder)
         exit(ok ? 0 : 1)
     }
@@ -578,6 +578,35 @@ if let index = CommandLine.arguments.firstIndex(of: "--hero-gif") {
     try? SpriteSheet.writeHeroGIF(to: URL(fileURLWithPath: path), lead: lead)
     print("saved: \(path)")
     exit(0)
+}
+
+// 펫의 줄 점검 (`--pet-loops <out.png> [자른 폴더들이 든 폴더]`): 펫마다 되풀이할 장면 순서를 적고 상태별 모습을 그린다.
+// 폴더를 주지 않으면 받아 둔 펫을 본다
+if let index = CommandLine.arguments.firstIndex(of: "--pet-loops") {
+    let args = Array(CommandLine.arguments.dropFirst(index + 1))
+    let root = args.count > 1 ? URL(fileURLWithPath: args[1]) : PetdexStore.directory
+    // 목록을 읽어 사용자가 뒤집은 펫까지 그대로 그린다
+    _ = PetdexStore.shared
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).sorted()
+    let pets = names.compactMap { name -> (name: String, rig: CharacterRig)? in
+        let folder = root.appendingPathComponent(name, isDirectory: true)
+        guard let rig = SheetRig(folder: folder) else { return nil }
+        let rows = SheetFrames.rows.compactMap { row -> String? in
+            guard let all = SheetFrames.frames(folder, rows: [row])?.frames.images.count,
+                  let used = SheetFrames.playable(folder, rows: [row]) else { return nil }
+            if SheetFrames.skips(folder, row: row) { return "\(row) 안 씀" }
+            return used.steps == Array(0..<all) ? nil : "\(row) \(used.steps)"
+        }
+        print(name + ": " + (rows.isEmpty ? "그린 그대로" : rows.joined(separator: ", ")))
+        return (name, FittedRig(rig))
+    }
+    do {
+        try SpriteSheet.renderPets(pets).write(to: URL(fileURLWithPath: args.first ?? "pet-loops.png"))
+        exit(0)
+    } catch {
+        print("failed: \(error)")
+        exit(1)
+    }
 }
 
 // 좌우 점검 (`--sheet-facing <잘라 둔 폴더> <out.png>`): 달리기 네 장면을 오른쪽(윗줄)과 왼쪽(아랫줄)으로 그려,

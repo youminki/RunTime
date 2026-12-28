@@ -386,6 +386,7 @@ enum UIShots {
             ("main-hosts-add", .aqua, nil, AnyView(HostsSheetShots.add("10.0.1.20 api.dev.example.com new.dev.example.com\n#10.0.2.31 admin.stg.example.com\nhttp://shop.local.test:5173/login\n문의는 서버팀", group: "Dev"))),
             ("main-hosts-edit", .aqua, nil, AnyView(HostsSheetShots.edit())),
             ("main-settings", .aqua, nil, mainPage(.settings, engine: engine)),
+            ("main-settings-runner", .aqua, nil, settingsShot(.runner, engine: engine)),
             ("main-settings-usage", .darkAqua, nil, settingsShot(.usage, engine: engine)),
             ("main-settings-accounts", .aqua, nil, settingsShot(.accounts, engine: engine)),
             ("main-settings-alerts", .aqua, nil, settingsShot(.alerts, engine: engine)),

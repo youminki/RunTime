@@ -212,15 +212,18 @@ struct SettingsView: View {
         GroupedList {
             runnerHero
 
-            GroupedSection("모습", footer: "'크게'는 머리 위 여백을 줄여 캐릭터를 키웁니다. 움직임은 1초에 그리는 그림 수로, 많을수록 매끄럽지만 CPU를 조금 더 씁니다.") {
+            GroupedSection("모습", footer: "'크게'는 머리 위 여백을 줄여 캐릭터를 키웁니다. '차분하게'는 달리지 않고 걷기만 하고 장난도 드물게 합니다. 매끄러움은 1초에 그리는 그림 수로, 많을수록 CPU를 조금 더 씁니다.") {
                 GroupedRow("메뉴바 크기", icon: "textformat.size") {
                     segmented("메뉴바 크기", $settings.runnerSize, RunnerSize.allCases) { $0.displayName }
                 }
                 GroupedRow("색상", icon: "paintpalette.fill") {
                     menu("색상", $settings.spriteTheme, SpriteTheme.allCases) { $0.displayName }
                 }
-                GroupedRow("움직임", icon: "film.stack") {
-                    segmented("움직임", $settings.smoothness, SpriteSmoothness.allCases) { $0.displayName }
+                GroupedRow("활발함", icon: "figure.walk.motion") {
+                    segmented("활발함", $settings.liveliness, Liveliness.allCases) { $0.displayName }
+                }
+                GroupedRow("매끄러움", icon: "film.stack") {
+                    segmented("매끄러움", $settings.smoothness, SpriteSmoothness.allCases) { $0.displayName }
                 }
                 ToggleRow(title: "가끔 혼자 장난치기", icon: "hand.wave.fill", isOn: $settings.tricksEnabled)
             }
@@ -323,7 +326,7 @@ struct SettingsView: View {
                 }
             }
 
-            GroupedSection("입력 반응", footer: "키보드를 치는 빠르기로도 걷고 달리고, 손을 떼면 바로 멈춥니다. 누른 키는 읽지 않고 횟수만 셉니다.") {
+            GroupedSection("입력 반응", footer: "키보드를 치는 빠르기로도 걷고 달리고, 손을 떼면 멈춥니다. 누른 키는 읽지 않고 횟수만 셉니다.") {
                 ToggleRow(title: "타자에 맞춰 달리기", icon: "keyboard", isOn: $settings.typingRunnerEnabled)
             }
         }

@@ -47,14 +47,14 @@ enum SpriteDisplay: Equatable {
         switch self {
         case .normal(.sleeping): return 2.6
         case .normal(.standing): return 2.4
-        case .normal(.looking): return 3.2
+        case .normal(.looking): return 6.4
         case .normal(.waiting): return 1.6
         case .normal(.walking): return 1.25
         case .normal(.running): return 0.72
         case .normal(.dashing): return 0.54
         case .normal(.rainbow): return 0.44
-        case .tired: return 1.1
-        case .alert: return 1.6
+        case .tired: return 2
+        case .alert: return 2.4
         case .straining(let state, _): return SpriteDisplay.normal(state).cycle
         }
     }
@@ -75,7 +75,7 @@ enum SpriteDisplay: Equatable {
     var maxFPS: Double {
         switch self {
         case .normal(.sleeping), .normal(.standing): return 20
-        case .normal(.looking): return 30
+        case .normal(.looking): return 20
         case .normal(.waiting): return 20
         case .tired: return 30
         case .straining(let state, _): return SpriteDisplay.normal(state).maxFPS
@@ -91,9 +91,9 @@ enum SpriteDisplay: Equatable {
         case .normal(.standing):
             return MotionFrame(pose: CharacterPose(activity: .stand, phase: phase))
         case .normal(.looking):
-            // 그림 러너는 검토 줄을 세 번 돌고, 벡터 러너는 좌우를 천천히 둘러본다
+            // 그림 러너는 검토 줄을 여섯 번 돌고, 벡터 러너는 좌우를 천천히 둘러본다
             var pose = CharacterPose(activity: .stand, phase: phase)
-            pose.review = phase * 3
+            pose.review = phase * 6
             var frame = MotionFrame(pose: pose)
             frame.transform.scaleX = tanh(4 * cos(tau * phase))
             return frame

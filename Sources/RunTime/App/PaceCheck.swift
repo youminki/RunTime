@@ -79,15 +79,22 @@ enum PaceCheck {
         }
     }
 
-    static func run() async -> Bool {
+    /// `liveliness`면 활발함 점검만 한다. 한 번에 다 하면 2분이 넘어 나란히 돌리게 나눈다.
+    static func run(liveliness: Bool = false) async -> Bool {
         let settings = AppSettings.shared
         let saved = (settings.sensitivity, settings.runnerSpeed, settings.pollInterval,
-                     settings.officialEnabled, settings.typingRunnerEnabled)
+                     settings.officialEnabled, settings.typingRunnerEnabled, settings.liveliness)
+        defer {
+            (settings.sensitivity, settings.runnerSpeed, settings.pollInterval,
+             settings.officialEnabled, settings.typingRunnerEnabled, settings.liveliness) = saved
+        }
         // 엔진은 만들 때의 설정으로 첫 조회를 정하므로 공식 연동은 엔진보다 먼저 끈다
         settings.officialEnabled = false
         settings.typingRunnerEnabled = true
         settings.sensitivity = .normal
         settings.runnerSpeed = 1
+        // 단계를 붙잡지 않아야 속도 계산만 잴 수 있다
+        settings.liveliness = .lively
         settings.pollInterval = 1
 
         let keys = Keys()
@@ -100,6 +107,12 @@ enum PaceCheck {
         let animator = SpriteAnimator()
         let tempo = engine.$tempo.removeDuplicates().sink { animator.setTempo($0) }
         engine.start()
+        if liveliness {
+            await livelinessResponse(engine: engine, settings: settings, keys: keys)
+            tempo.cancel()
+            print(failures == 0 ? "모두 통과" : "실패 \(failures)건")
+            return failures == 0
+        }
 
         // 같은 타자 빠르기(165타/분)에서 민감도만 바꾼다. 경계: 낮음 240·500, 보통 120·250, 높음 60·125·200
         keys.type(perMinute: 165)
@@ -160,8 +173,6 @@ enum PaceCheck {
         await typingResponse(engine: engine, keys: keys)
 
         tempo.cancel()
-        (settings.sensitivity, settings.runnerSpeed, settings.pollInterval,
-         settings.officialEnabled, settings.typingRunnerEnabled) = saved
         print(failures == 0 ? "모두 통과" : "실패 \(failures)건")
         return failures == 0
     }
@@ -233,6 +244,28 @@ enum PaceCheck {
         let stops = zip(thinking.dropFirst(), thinking).filter { isMoving($1.state) && !isMoving($0.state) }.count
         check("생각하며 1.2초씩 쉬어도 멈추지 않는다", stops == 0, "멈춤 \(stops)번, 단계 바뀜 \(changes(thinking))번")
         keys.type(perMinute: 0)
+    }
+
+    /// 같은 들쭉날쭉한 타자에 활발함마다 단계가 몇 번 바뀌는지 잰다.
+    private static func livelinessResponse(engine: UsageEngine, settings: AppSettings, keys: Keys) async {
+        var counts: [Liveliness: Int] = [:]
+        for style in Liveliness.allCases {
+            settings.liveliness = style
+            keys.type(perMinute: 0)
+            await settle(5)
+            let samples = await record(engine, seconds: 18) { t in
+                keys.type(perMinute: [200, 330, 0, 330, 90, 0][Int(t / 3) % 6])
+            }
+            counts[style] = changes(samples)
+            if style == .calm {
+                check("차분하게: 걷기보다 빨리 움직이지 않는다", samples.allSatisfy { !isMoving($0.state) || $0.state == .walking },
+                      "\(Set(samples.map(\.state.rawValue)).sorted())")
+            }
+        }
+        keys.type(perMinute: 0)
+        let (calm, normal, lively) = (counts[.calm] ?? 0, counts[.normal] ?? 0, counts[.lively] ?? 0)
+        check("차분할수록 단계가 덜 바뀐다", calm < normal && normal < lively,
+              "18초 동안 차분하게 \(calm)번, 보통 \(normal)번, 활발하게 \(lively)번")
     }
 
     /// 실제 키보드로 쳐 보며 엔진이 세는 타수를 눈으로 본다 (`--typing-count-check`). 앱은 키를 읽지 않고 시스템이 세는 횟수만 본다.

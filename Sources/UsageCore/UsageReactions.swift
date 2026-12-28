@@ -45,6 +45,14 @@ public struct UsageReactions {
     /// 동시 작업 알림은 자주 내지 않는다.
     public var multitaskCooldown: TimeInterval = 10 * 60
 
+    /// 켜면 사용률 단계와 새 세션만 알린다.
+    private var milestonesOnly = false
+
+    public mutating func use(_ style: Liveliness) {
+        cooldown = style.reactionCooldown
+        milestonesOnly = style == .calm
+    }
+
     private var recentRates: [(at: Date, rate: Double)] = []
     private var lastIdle: TimeInterval?
     private var lastReaction: Date?
@@ -108,6 +116,10 @@ public struct UsageReactions {
     }
 
     private mutating func fire(_ reaction: Reaction, at now: Date, force: Bool = false) -> Reaction? {
+        switch reaction {
+        case .burst, .resumed, .multitask: if milestonesOnly { return nil }
+        case .sessionMilestone, .newSession: break
+        }
         if !force, let lastReaction, now.timeIntervalSince(lastReaction) < cooldown { return nil }
         lastReaction = now
         return reaction
