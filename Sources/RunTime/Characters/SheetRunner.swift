@@ -1,4 +1,5 @@
 import AppKit
+import GameCore
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -32,15 +33,17 @@ struct SheetRig: CharacterRig {
         // 시트에 잠자는 줄이 없어 서 있기 줄을 천천히 돌린다 (말풍선 Z가 잠을 알린다)
         case .sleep: order = ["idle", "wait"]
         }
-        guard let (row, frames) = SheetFrames.frames(folder, rows: order) else { return }
+        guard let (row, frames, steps) = SheetFrames.playable(folder, rows: order) else { return }
         func loop(_ value: CGFloat?) -> CGFloat { (value ?? 0) - floor(value ?? 0) }
         let cycle = switch row {
         case "wave": loop(pose.wave)
         case "review": loop(pose.review)
         case "jump": min(max(pose.jump ?? 0, 0), 0.999)
+        // 살펴보기 줄 대신 서 있으면 살펴보기의 긴 주기가 아니라 서 있을 때의 빠르기로 숨 쉰다
+        case "idle" where pose.review != nil: loop(pose.review.map { $0 / 2 })
         default: pose.cycle
         }
-        let image = frames.images[min(Int(cycle * CGFloat(frames.images.count)), frames.images.count - 1)]
+        let image = frames.images[steps[min(Int(cycle * CGFloat(steps.count)), steps.count - 1)]]
         // 출력 1px이 차지할 설계 단위. 기준 칸의 키를 목표 키에 맞춘다.
         let unit = FittedRig.targetHeight / CGFloat(max(meta.h, 1))
         let base = CGRect(x: FittedRig.targetCenterX - CGFloat(meta.w) * unit / 2, y: Stage.ground - FittedRig.targetHeight,
@@ -49,6 +52,10 @@ struct SheetRig: CharacterRig {
             r.count == 4 ? CGRect(x: base.minX + CGFloat(r[0]) * unit, y: base.minY + CGFloat(r[1]) * unit,
                                   width: CGFloat(r[2]) * unit, height: CGFloat(r[3]) * unit) : nil
         } ?? base
+        // 달리기 줄을 못 써 서 있는 그림으로 달리면 통통 튀어 달리는 것처럼 보이게 한다
+        if row == "idle", pose.activity == .walk || pose.activity == .run {
+            rect.origin.y -= abs(sin(tau * pose.cycle)) * (pose.activity == .run ? 1.6 : 0.8)
+        }
         // 크기 맞춤과 효과 위치는 투명한 여백을 뺀 그림 영역으로 잰다. 줄마다 하나라 프레임끼리 흔들리지 않는다.
         let c = frames.content
         let content = CGRect(x: rect.minX + c.minX * rect.width, y: rect.minY + c.minY * rect.height,
@@ -77,6 +84,7 @@ enum SheetFrames {
     struct Row {
         let images: [CGImage]
         let content: CGRect
+        let shapes: [SheetLoop.Shape]
     }
 
     static let rows = ["idle", "run", "runLeft", "sad", "wait", "wave", "jump", "review"]
@@ -84,6 +92,8 @@ enum SheetFrames {
     private static var metas: [URL: Meta] = [:]
     private static var cache: [String: Row] = [:]
     private static var leftward: [URL: Bool] = [:]
+    /// 줄마다 되풀이할 장면 순서. 쓰지 않는 줄은 빈 배열.
+    private static var loops: [String: [Int]] = [:]
 
     static func meta(_ folder: URL) -> Meta? {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -92,6 +102,41 @@ enum SheetFrames {
               let meta = try? JSONDecoder().decode(Meta.self, from: data) else { return nil }
         metas[folder] = meta
         return meta
+    }
+
+    /// `rows` 순서대로 보며 되풀이해도 되는 첫 줄과 그 장면 순서.
+    static func playable(_ folder: URL, rows: [String]) -> (row: String, frames: Row, steps: [Int])? {
+        for row in rows {
+            guard let found = frames(folder, rows: [row])?.frames else { continue }
+            let key = "\(folder.path)/\(row)"
+            let steps = loops[key] ?? loop(row, found, folder: folder)
+            loops[key] = steps
+            if !steps.isEmpty { return (row, found, steps) }
+        }
+        // 고른 줄이 모두 되풀이하기 어려우면 있는 그대로 돌린다
+        return frames(folder, rows: rows).map { ($0.row, $0.frames, Array($0.frames.images.indices)) }
+    }
+
+    /// 되풀이하기 어려워 다른 줄로 대신하는 줄인지 (점검용).
+    static func skips(_ folder: URL, row: String) -> Bool {
+        _ = playable(folder, rows: [row])
+        return loops["\(folder.path)/\(row)"]?.isEmpty ?? false
+    }
+
+    private static func loop(_ row: String, _ found: Row, folder: URL) -> [Int] {
+        func idle() -> [SheetLoop.Shape]? { frames(folder, rows: ["idle"])?.frames.shapes }
+        switch row {
+        // 서 있기를 버리면 달리기 줄로 넘어가 제자리에서 뛴다
+        case "idle": return SheetLoop.calm(found.shapes) ?? Array(found.images.indices)
+        case "wait", "review": return SheetLoop.calm(found.shapes, idle: idle()) ?? []
+        case "sad":
+            // 기다리기 줄에 불꽃을 그린 시트는 경고 줄도 공격 장면이다
+            if let idle = idle(), let wait = frames(folder, rows: ["wait"])?.frames.shapes, SheetLoop.isFlashy(wait, than: idle) { return [] }
+            return SheetLoop.settled(found.shapes) ?? []
+        case "run", "runLeft":
+            return SheetLoop.isRun(found.shapes) || idle() == nil ? Array(found.images.indices) : []
+        default: return Array(found.images.indices)
+        }
     }
 
     /// `rows` 순서대로 보며 프레임이 있는 첫 줄. 손 흔들기 줄이 생기기 전에 받은 펫은 그 줄이 없다.
@@ -105,6 +150,7 @@ enum SheetFrames {
             }
             var images: [CGImage] = []
             var content = CGRect.null
+            var shapes: [SheetLoop.Shape] = []
             for i in 0..<(meta.counts[row] ?? 0) {
                 guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent("\(row)_\(i).png") as CFURL, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
@@ -113,9 +159,14 @@ enum SheetFrames {
                 images.append(clean)
                 // 재기만 할 그림은 풀린 픽셀을 붙들지 않게 따로 만든다
                 let probe = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
-                content = content.union(Self.content(of: clean === image ? probe ?? image : clean))
+                let (box, area) = Self.extent(of: clean === image ? probe ?? image : clean)
+                content = content.union(box)
+                // 줄마다 그림 크기가 달라 기준 칸의 키로 재야 서로 견줄 수 있다
+                let w = Double(clean.width) / Double(max(meta.h, 1)), h = Double(clean.height) / Double(max(meta.h, 1))
+                shapes.append(.init(width: box.width * w, height: box.height * h, area: area * w * h,
+                                    center: (box.midX - 0.5) * w))
             }
-            let loaded = Row(images: images, content: content.isNull ? CGRect(x: 0, y: 0, width: 1, height: 1) : content)
+            let loaded = Row(images: images, content: content.isNull ? CGRect(x: 0, y: 0, width: 1, height: 1) : content, shapes: shapes)
             cache[key] = loaded
             ImageEyes.register(images)
             if !images.isEmpty { return (row, loaded) }
@@ -125,16 +176,26 @@ enum SheetFrames {
 
     /// 규격과 반대로 왼쪽을 보게 그린 시트 (Petdex 슬러그). 그림만으로는 가려낼 수 없어 눈으로 확인한 것만 적는다.
     /// 값이 true면 모든 줄이, false면 달리기 줄만 왼쪽을 본다.
-    private static let reversed: [String: Bool] = ["tanjiro": true, "nobu-4": true, "tanjiro-kamado": false, "nezuko-kamado": false]
+    private static let reversed: [String: Bool] = ["tanjiro": true, "nobu-4": true, "ribbon-pig": true,
+                                                "tanjiro-kamado": false, "nezuko-kamado": false, "giyu-tomioka": false,
+                                                "zenitsu-agatsuma": false]
+
+    /// 사용자가 좌우를 뒤집은 펫.
+    private static var flipped: Set<URL> = []
+
+    static func setFlipped(_ on: Bool, _ folder: URL) {
+        if on { flipped.insert(folder) } else { flipped.remove(folder) }
+    }
 
     /// 이 줄의 그림이 왼쪽을 보는지.
     static func facesLeft(_ folder: URL, row: String) -> Bool {
         let reversed = reversed[folder.lastPathComponent]
-        switch row {
-        case "run": return reversed != nil
-        case "runLeft": return reversed == nil
-        default: return reversed ?? false
+        let left = switch row {
+        case "run": reversed != nil
+        case "runLeft": reversed == nil
+        default: reversed ?? false
         }
+        return left != flipped.contains(folder)
     }
 
     /// 시트의 옆 칸에서 넘어온 조각(발끝, 불꽃)을 지운다. 그림 끝에 닿아 있고 몸과 떨어진 아주 작은 덩어리만 지운다.
@@ -184,8 +245,9 @@ enum SheetFrames {
     /// 달리기 줄을 뒤집은 그림보다 그대로 둔 그림에 더 닮았으면 쓰지 않고 달리기를 뒤집어 그린다.
     static func runsLeft(_ folder: URL) -> Bool {
         if let known = leftward[folder] { return known }
-        guard let run = frames(folder, rows: ["run"])?.frames.images,
-              let left = frames(folder, rows: ["runLeft"])?.frames.images else { return false }
+        guard let runRow = frames(folder, rows: ["run"])?.frames, let leftRow = frames(folder, rows: ["runLeft"])?.frames,
+              SheetLoop.isPair(leftRow.shapes, of: runRow.shapes) else { return false }
+        let run = runRow.images, left = leftRow.images
         let plain = run.map { thumbnail($0, mirrored: false) }, mirrored = run.map { thumbnail($0, mirrored: true) }
         func distance(to others: [[UInt8]]) -> Int {
             left.reduce(0) { sum, image in
@@ -218,26 +280,31 @@ enum SheetFrames {
     }
 
     /// 알파가 있는 픽셀을 감싸는 사각형. 비어 있으면 그림 전체.
-    static func content(of image: CGImage) -> CGRect {
+    static func content(of image: CGImage) -> CGRect { extent(of: image).box }
+
+    /// 그림 영역과, 칠해진 픽셀이 그림 전체에서 차지하는 비율.
+    private static func extent(of image: CGImage) -> (box: CGRect, area: Double) {
         let w = image.width, h = image.height
         guard w > 0, h > 0,
               let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
               let pixels = cg.data?.bindMemory(to: UInt8.self, capacity: w * h * 4)
-        else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        else { return (CGRect(x: 0, y: 0, width: 1, height: 1), 1) }
         cg.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var minX = w, minY = h, maxX = -1, maxY = -1
+        var minX = w, minY = h, maxX = -1, maxY = -1, filled = 0
         // 비트맵 메모리는 첫 줄이 그림의 맨 위다
         for y in 0..<h {
             for x in 0..<w where pixels[(y * w + x) * 4 + 3] > 40 {
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y)
+                filled += 1
             }
         }
-        guard maxX >= minX else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
-        return CGRect(x: CGFloat(minX) / CGFloat(w), y: CGFloat(minY) / CGFloat(h),
+        guard maxX >= minX else { return (CGRect(x: 0, y: 0, width: 1, height: 1), 0) }
+        let box = CGRect(x: CGFloat(minX) / CGFloat(w), y: CGFloat(minY) / CGFloat(h),
                       width: CGFloat(maxX - minX + 1) / CGFloat(w), height: CGFloat(maxY - minY + 1) / CGFloat(h))
+        return (box, Double(filled) / Double(w * h))
     }
 
     /// 폴더를 지우거나 다시 받을 때 캐시도 비운다.
@@ -247,6 +314,7 @@ enum SheetFrames {
         for row in rows {
             if let images = cache["\(folder.path)/\(row)"]?.images { ImageEyes.forget(images) }
             cache["\(folder.path)/\(row)"] = nil
+            loops["\(folder.path)/\(row)"] = nil
         }
     }
 }

@@ -29,6 +29,8 @@ final class PetdexStore: ObservableObject {
         var name: String
         let submittedBy: String?
         let added: Date
+        /// 뒤로 달리는 것처럼 보여 좌우를 뒤집었는지.
+        var flipped: Bool?
 
         var id: String { slug }
         /// Claude로 만들거나 이 Mac에서 가져온 펫. petdex.dev에 페이지가 없다.
@@ -358,8 +360,10 @@ final class PetdexStore: ObservableObject {
             switch result {
             case .success:
                 let pet = Pet(slug: entry.slug, name: String(self.name(for: entry).prefix(24)),
-                              submittedBy: entry.submittedBy, added: Date())
+                              submittedBy: entry.submittedBy, added: Date(),
+                              flipped: (previous ?? self.pets.first { $0.slug == entry.slug })?.flipped)
                 SheetFrames.forget(folder)
+                SheetFrames.setFlipped(pet.flipped == true, folder)
                 self.pets.removeAll { $0.slug == entry.slug }
                 self.pets.append(pet)
                 self.save()
@@ -418,10 +422,21 @@ final class PetdexStore: ObservableObject {
         save()
     }
 
+    /// 규격과 반대로 그린 시트는 뒤로 달린다. 그림만으로 가려낼 수 없어 직접 뒤집게 한다.
+    func flip(_ pet: Pet) {
+        guard let index = pets.firstIndex(where: { $0.slug == pet.slug }) else { return }
+        let flipped = pets[index].flipped != true
+        SheetFrames.setFlipped(flipped, Self.folder(pet.slug))
+        characters[pet.slug] = nil
+        pets[index].flipped = flipped
+        save()
+    }
+
     func delete(_ pet: Pet) {
         let folder = Self.folder(pet.slug)
         try? FileManager.default.removeItem(at: folder)
         SheetFrames.forget(folder)
+        SheetFrames.setFlipped(false, folder)
         characters[pet.slug] = nil
         pets.removeAll { $0.slug == pet.slug }
         save()
@@ -542,8 +557,10 @@ final class PetdexStore: ObservableObject {
                     let slug = folder.lastPathComponent
                     SheetFrames.forget(folder)
                     self.characters[slug] = nil
+                    let pet = Pet(slug: slug, name: String(found.name.prefix(24)), submittedBy: nil, added: Date(),
+                                  flipped: self.pets.first { $0.slug == slug }?.flipped)
+                    SheetFrames.setFlipped(pet.flipped == true, folder)
                     self.pets.removeAll { $0.slug == slug }
-                    let pet = Pet(slug: slug, name: String(found.name.prefix(24)), submittedBy: nil, added: Date())
                     self.pets.append(pet)
                     self.save()
                     completion(.success(pet))
@@ -625,7 +642,9 @@ final class PetdexStore: ObservableObject {
         guard let data = try? Data(contentsOf: indexURL),
               let list = try? JSONDecoder().decode([Pet].self, from: data) else { return }
         // 폴더가 지워진 펫은 버린다
-        pets = list.filter { Self.isValidSlug($0.slug) && SheetFrames.meta(Self.folder($0.slug)) != nil }
+        let known = list.filter { Self.isValidSlug($0.slug) && SheetFrames.meta(Self.folder($0.slug)) != nil }
+        for pet in known where pet.flipped == true { SheetFrames.setFlipped(true, Self.folder(pet.slug)) }
+        pets = known
         // 이름이 외국어로 저장된 펫은 한 번만 한국어로 바꾼다. 그 뒤에 영어로 고친 이름은 그대로 둔다
         if !UserDefaults.standard.bool(forKey: Self.koreanNamesKey) {
             UserDefaults.standard.set(true, forKey: Self.koreanNamesKey)

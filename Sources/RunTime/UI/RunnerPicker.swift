@@ -503,6 +503,7 @@ struct RunnerPicker: View {
             .contextMenu {
                 companionButton(id, name: pet.name)
                 Button("이름 바꾸기") { rename.start(id, name: pet.name) { petdex.rename(pet, to: $0) } }
+                Button(pet.flipped == true ? "좌우 뒤집기 풀기" : "좌우 뒤집기 (뒤로 달릴 때)") { petdex.flip(pet) }
                 if !pet.isLocal {
                     Button("Petdex에서 보기") {
                         if let url = URL(string: "https://petdex.dev/pets/\(pet.slug)") { NSWorkspace.shared.open(url) }
@@ -515,7 +516,7 @@ struct RunnerPicker: View {
                     petdex.delete(pet)
                 }
             }
-            .tip("오른쪽 클릭: 동료로 데려가기, 이름 바꾸기, 삭제")
+            .tip("오른쪽 클릭: 동료로 데려가기, 이름 바꾸기, 좌우 뒤집기, 삭제")
         }
     }
 

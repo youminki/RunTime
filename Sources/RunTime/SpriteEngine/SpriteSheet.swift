@@ -19,6 +19,27 @@ enum SpriteSheet {
         try renderActual(runners: runners, dark: false).write(to: directory.appendingPathComponent("actual-light.png"))
     }
 
+    /// 펫마다 서기·달리기·기다리기·둘러보기·지침·경고를 네 장면씩 그린다.
+    static func renderPets(_ pets: [(name: String, rig: CharacterRig)]) -> Data {
+        let scale: CGFloat = 2.4
+        let states: [SpriteDisplay] = [.normal(.standing), .normal(.running), .normal(.waiting), .normal(.looking), .tired, .alert]
+        let cell = CGSize(width: Stage.size.width * scale * 0.8, height: Stage.size.height * scale + 12)
+        let size = CGSize(width: cell.width * CGFloat(states.count * 4), height: cell.height * CGFloat(pets.count))
+        return png(size: size, background: NSColor(hex: 0x8FA3B8)) { cg in
+            for (row, pet) in pets.enumerated() {
+                for column in 0..<(states.count * 4) {
+                    var frame = states[column / 4].motion(at: CGFloat(column % 4) / 4 + 0.05)
+                    frame.transform.scaleX = 1
+                    cg.saveGState()
+                    cg.translateBy(x: CGFloat(column) * cell.width, y: CGFloat(row) * cell.height + 12)
+                    cg.scaleBy(x: scale, y: scale)
+                    SpriteFrames.render(cg, rig: pet.rig, frame: frame, theme: .natural, themePhase: 0, alarm: false) { _, _, _, _ in }
+                    cg.restoreGState()
+                }
+            }
+        }
+    }
+
     private static func renderActual(runners: [Runner], dark: Bool) -> Data {
         let scale: CGFloat = 2
         let cell = CGSize(width: (Stage.size.width + 6) * scale, height: (Stage.size.height + 4) * scale)
