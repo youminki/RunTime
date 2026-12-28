@@ -63,7 +63,7 @@ struct IssueFieldEditor<Footer: View>: View {
             if let problem = fields.problem(current: current) {
                 Text(problem).font(WL.caption).foregroundStyle(WL.waiting)
             }
-            Rectangle().fill(WL.border.opacity(0.7)).frame(height: 0.5)
+            Hairline(color: WL.border.opacity(0.7))
             HStack(spacing: 10) {
                 Button("고른 것 지우기") { edit = .init() }
                     .buttonStyle(TextLinkButtonStyle(tint: WL.muted))

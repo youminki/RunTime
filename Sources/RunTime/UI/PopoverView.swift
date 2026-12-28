@@ -249,7 +249,7 @@ struct PopoverView: View {
         Card(padding: 0) {
             HStack(alignment: .top, spacing: 0) {
                 sessionRow
-                Rectangle().fill(Theme.hairline).frame(width: 1)
+                Hairline(axis: .vertical)
                 weeklyRow
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -596,10 +596,10 @@ struct PopoverView: View {
         return HStack(spacing: 0) {
             StatColumn(label: programmatic > 0 ? "오늘 (SDK 포함)" : "오늘", value: Format.tokens(today), unit: "토큰")
                 .tip(programmatic > 0 ? "SDK 사용 \(Format.tokens(programmatic)) 토큰 포함 (별도 한도)" : "이 Mac의 Claude Code 기록 기준")
-            Rectangle().fill(Theme.hairline).frame(width: 1)
+            Hairline(axis: .vertical)
             StatColumn(label: "추정 비용", value: Format.usd(engine.snapshot?.todayCostUSD ?? 0))
                 .tip("오늘 쓴 토큰을 API 단가로 환산한 참고값")
-            Rectangle().fill(Theme.hairline).frame(width: 1)
+            Hairline(axis: .vertical)
             StatColumn(label: "지금 속도", value: engine.burnRate >= 1 ? Format.tokens(Int(engine.burnRate)) : "0", unit: "/분")
                 .tip("최근 1분 동안 쓴 토큰")
         }

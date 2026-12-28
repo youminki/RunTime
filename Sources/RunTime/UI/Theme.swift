@@ -44,10 +44,14 @@ enum Theme {
     static let value = Font.system(size: 13, weight: .medium).monospacedDigit()
 }
 
-/// 구획선.
+/// 물리 픽셀 한 줄짜리 선. 0.5pt로 그으면 1배율 모니터에서 자리에 따라 반올림돼 줄마다 보였다 안 보였다 한다.
 struct Hairline: View {
+    var color = Theme.hairline
+    var axis: Axis = .horizontal
+    @Environment(\.pixelLength) private var pixel
+
     var body: some View {
-        Rectangle().fill(Theme.hairline).frame(height: 1)
+        Rectangle().fill(color).frame(width: axis == .vertical ? pixel : nil, height: axis == .horizontal ? pixel : nil)
     }
 }
 

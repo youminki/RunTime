@@ -24,7 +24,7 @@ enum Palette {
     /// 묶음 목록 바탕과 그 위의 줄 바탕 (iOS systemGroupedBackground / secondarySystemGroupedBackground).
     static let groupedBackground = dynamic(light: 0xF2F2F7, dark: 0x1C1C1E)
     static let groupedRow = dynamic(light: 0xFFFFFF, dark: 0x2C2C2E)
-    static let separator = dynamic(light: 0xC6C6C8, dark: 0x3D3D41)
+    static let separator = dynamic(light: 0xD8D8DC, dark: 0x3D3D41)
     /// 캐릭터를 올리는 바탕. 흰 캐릭터(토끼·오리·판다)도 묻히지 않게 라이트에서도 옅은 청회색을 깐다.
     static let characterBackdrop = dynamic(light: 0xDCE3EC, dark: 0x3A3A40)
 
@@ -32,6 +32,13 @@ enum Palette {
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: dark) : NSColor(hex: light)
         })
+    }
+}
+
+extension String {
+    /// 영문·숫자 바로 뒤 조사(`Claude가`)가 다음 줄로 떨어지지 않게 붙인다.
+    var keepingParticles: String {
+        replacingOccurrences(of: "([A-Za-z0-9])([가-힣])", with: "$1\u{2060}$2", options: .regularExpression)
     }
 }
 
@@ -61,7 +68,7 @@ struct GroupedSection<Content: View>: View {
                 .background(Palette.groupedRow)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             if let footer {
-                Text(footer)
+                Text(footer.keepingParticles)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +107,7 @@ struct GroupedRow<Trailing: View>: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 40)
         .overlay(alignment: .top) {
-            Rectangle().fill(Palette.separator).frame(height: 0.5).padding(.leading, icon == nil ? 12 : 42)
+            Hairline(color: Palette.separator).padding(.leading, icon == nil ? 12 : 42)
         }
     }
 }

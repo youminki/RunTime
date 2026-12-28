@@ -353,9 +353,9 @@ struct WorkLogSettingsView: View {
             }
             // 팀즈 웹에 로그인해 두면 쓰지 않는 길이라, 그때만 보인다
             if !web.everReady {
-                SettingRow("입력 칸에 붙여 넣기", linker.accessibility
+                SettingRow("입력 칸에 붙여넣기", linker.accessibility
                            ? "채팅을 연 뒤 보고서를 입력 칸에 붙여 넣습니다. 끄면 복사만 하고 ⌘V는 직접 누릅니다."
-                           : "손쉬운 사용 권한을 주면 채팅을 연 뒤 붙여 넣기까지 합니다. 지금은 복사하고 채팅만 엽니다.",
+                           : "손쉬운 사용 권한을 주면 채팅을 연 뒤 붙여넣기까지 합니다. 지금은 복사하고 채팅만 엽니다.",
                            detailTint: settings.teamsAutoPaste && !linker.accessibility ? WL.waiting : nil) {
                     HStack(spacing: 8) {
                         if settings.teamsAutoPaste && !linker.accessibility {
@@ -368,7 +368,7 @@ struct WorkLogSettingsView: View {
                     Toggle("", isOn: $settings.teamsAutoSend).toggleStyle(.switch).labelsHidden()
                         .disabled(!settings.teamsAutoPaste || !linker.accessibility)
                 }
-                SettingRow("보낸 뒤 쓰던 앱으로 돌아가기", "팀즈가 1초쯤 앞에 나왔다가 보내고 나면 원래 창으로 돌아갑니다. 붙여 넣기만 했을 때는 팀즈에 남습니다.") {
+                SettingRow("보낸 뒤 쓰던 앱으로 돌아가기", "팀즈가 1초쯤 앞에 나왔다가 보내고 나면 원래 창으로 돌아갑니다. 붙여넣기만 했을 때는 팀즈에 남습니다.") {
                     Toggle("", isOn: $settings.teamsReturn).toggleStyle(.switch).labelsHidden()
                         .disabled(!settings.teamsAutoSend || !settings.teamsAutoPaste || !linker.accessibility)
                 }

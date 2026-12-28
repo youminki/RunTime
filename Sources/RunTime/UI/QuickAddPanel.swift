@@ -122,7 +122,7 @@ struct QuickAddView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                Rectangle().fill(WL.border).frame(width: 0.5, height: 20)
+                Hairline(color: WL.border, axis: .vertical).frame(height: 20)
                 TextField(store.log.allProjects.isEmpty ? "새 프로젝트 이름: 오늘 한 일" : "오늘 한 일  ·  끝에 (60%)·(상시)·#일감번호",
                           text: $model.text, onCommit: save)
                     .textFieldStyle(.plain)

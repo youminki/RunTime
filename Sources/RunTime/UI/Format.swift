@@ -13,7 +13,7 @@ enum Format {
     }
 
     static func usd(_ v: Double) -> String {
-        String(format: "$%.2f", v)
+        "$" + v.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US")))
     }
 
     /// 72 → "1시간 12분", 3 → "3분"

@@ -1,3 +1,4 @@
+import SearchCore
 import SwiftUI
 import UniformTypeIdentifiers
 import UsageCore
@@ -471,7 +472,7 @@ struct RunnerPicker: View {
             switch result {
             case .success(let pet):
                 settings.customRunnerID = PetdexStore.storageID(pet.slug)
-                factory.announce("'\(pet.name)'을(를) 데려왔습니다")
+                factory.announce("'\(pet.name)'\(Josa.of(pet.name, .eul)) 데려왔습니다")
             case .failure(let error):
                 importState.show(error.localizedDescription, error: true)
             }

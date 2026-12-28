@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import SearchCore
 import UniformTypeIdentifiers
 
 /// 사용자가 불러온 그림으로 만든 러너. 프레임은 이 Mac의 Application Support에만 저장한다.
@@ -149,7 +150,7 @@ final class CustomRunnerStore: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .noImages: return "그림을 찾지 못했습니다."
-            case .unreadable(let name): return "\(name)을(를) 읽을 수 없습니다."
+            case .unreadable(let name): return "\(name)\(Josa.of(name, .eul)) 읽을 수 없습니다."
             case .saveFailed: return "프레임을 저장하지 못했습니다."
             }
         }

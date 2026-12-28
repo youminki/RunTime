@@ -1,4 +1,5 @@
 import AppKit
+import SearchCore
 import SwiftUI
 import WorkLogCore
 
@@ -445,7 +446,7 @@ private struct RedmineIssueTable: View {
             Group {
             Menu("상태") {
                 ForEach(store.statuses) { status in
-                    Button(status.name) { confirm("상태를 \(status.name)(으)로 바꿀까요?", Redmine.Change(statusID: status.id)) }
+                    Button(status.name) { confirm("상태를 \(status.name)\(Josa.of(status.name, .ro)) 바꿀까요?", Redmine.Change(statusID: status.id)) }
                 }
             }
             Menu("진척률") {
@@ -455,13 +456,13 @@ private struct RedmineIssueTable: View {
             }
             Menu("우선순위") {
                 ForEach(store.priorities) { priority in
-                    Button(priority.name) { confirm("우선순위를 \(priority.name)(으)로 바꿀까요?", Redmine.Change(priorityID: priority.id)) }
+                    Button(priority.name) { confirm("우선순위를 \(priority.name)\(Josa.of(priority.name, .ro)) 바꿀까요?", Redmine.Change(priorityID: priority.id)) }
                 }
             }
             Menu("담당자") {
                 if let me = store.me { Button("나에게") { confirm("담당자를 나로 바꿀까요?", Redmine.Change(assignedToID: me.id)) } }
                 ForEach(people.filter { $0.id != store.me?.id }) { person in
-                    Button(person.name) { confirm("담당자를 \(person.name)(으)로 바꿀까요?", Redmine.Change(assignedToID: person.id)) }
+                    Button(person.name) { confirm("담당자를 \(person.name)\(Josa.of(person.name, .ro)) 바꿀까요?", Redmine.Change(assignedToID: person.id)) }
                 }
                 Divider()
                 if projects.count > 1 { Text("프로젝트가 여럿이라 구성원을 고를 수 없습니다") }
@@ -782,12 +783,12 @@ private struct RedmineBoard: View {
             guard let id = items.first.flatMap(Int.init), let issue = store.issues.first(where: { $0.id == id }),
                   issue.status.id != status.id else { return false }
             if store.isBlocked(from: issue.status.id, to: status.id) {
-                store.flash = "\(issue.status.name)에서 \(status.name)(으)로 옮기는 것은 전에 막혔습니다"
+                store.flash = "\(issue.status.name)에서 \(status.name)\(Josa.of(status.name, .ro)) 옮기는 것은 전에 막혔습니다"
                 return false
             }
             // 놓는 중에 창을 띄우면 끌기가 끝나지 않아, 놓은 뒤에 묻는다
             DispatchQueue.main.async {
-                if confirmRedmineChange(id, "상태를 \(status.name)(으)로 바꿀까요?") { store.update(id, Redmine.Change(statusID: status.id)) }
+                if confirmRedmineChange(id, "상태를 \(status.name)\(Josa.of(status.name, .ro)) 바꿀까요?") { store.update(id, Redmine.Change(statusID: status.id)) }
             }
             return true
         } isTargeted: { target.update(status.name, $0) }
@@ -800,7 +801,7 @@ private struct RedmineBoard: View {
                     TrackerTag(name: issue.tracker.name)
                     Text(verbatim: "#\(issue.id)").font(WL.caption.monospacedDigit()).foregroundStyle(WL.quiet)
                     Spacer(minLength: 0)
-                    if let due = issue.dueDate { DueText(due: due, finished: issue.doneRatio >= 100) }
+                    if let due = issue.dueDate { DueText(due: due, finished: store.isFinished(issue)) }
                 }
                 Text(issue.subject).font(WL.meta).lineLimit(3).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -821,7 +822,7 @@ private struct RedmineBoard: View {
             Menu("상태 바꾸기") {
                 ForEach(store.statuses) { status in
                     Button(status.name) {
-                        if confirmRedmineChange(issue.id, "상태를 \(status.name)(으)로 바꿀까요?") { store.update(issue.id, Redmine.Change(statusID: status.id)) }
+                        if confirmRedmineChange(issue.id, "상태를 \(status.name)\(Josa.of(status.name, .ro)) 바꿀까요?") { store.update(issue.id, Redmine.Change(statusID: status.id)) }
                     }
                         .disabled(status.id == issue.status.id)
                 }
@@ -871,8 +872,9 @@ private struct RedmineMonth: View {
             }
             .padding(.horizontal, 20).frame(height: 40)
             HStack(spacing: 0) {
-                ForEach(["월", "화", "수", "목", "금", "토", "일"], id: \.self) { name in
-                    Text(name).font(WL.caption).foregroundStyle(WL.quiet).frame(maxWidth: .infinity)
+                ForEach(WorkLogFormat.weekdays, id: \.number) { weekday in
+                    Text(weekday.name).font(WL.caption).foregroundStyle(WorkLogFormat.weekdayTint(weekday.number) ?? WL.quiet)
+                        .frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 22)
@@ -884,18 +886,31 @@ private struct RedmineMonth: View {
         }
     }
 
+    private func isLate(_ issue: Redmine.Issue) -> Bool {
+        guard let due = issue.dueDate else { return false }
+        return due < WorkDay.today() && !store.isFinished(issue)
+    }
+
     private func verbatim(_ issue: Redmine.Issue) -> String { "#\(issue.id) \(issue.subject)" }
 
     private func cell(_ day: Date, _ issues: [Redmine.Issue]) -> some View {
         let inMonth = Self.calendar.isDate(day, equalTo: month, toGranularity: .month)
         let today = Self.calendar.isDateInToday(day)
+        let key = WorkDay.key(day)
+        let color: Color = today ? WL.accent : WorkLogFormat.dayTint(key) ?? WL.muted
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(Self.calendar.component(.day, from: day))")
-                .font(WL.caption.monospacedDigit().weight(today ? .bold : .regular))
-                .foregroundStyle(today ? Palette.red : inMonth ? WL.muted : WL.faint)
+            HStack(spacing: 4) {
+                Text("\(Self.calendar.component(.day, from: day))")
+                    .font(WL.caption.monospacedDigit().weight(today ? .bold : .regular)).foregroundStyle(color)
+                if let holiday = KoreanHolidays.name(on: key) {
+                    Text(holiday).font(.system(size: 11)).foregroundStyle(Palette.red).lineLimit(1)
+                }
+            }
+            .opacity(inMonth ? 1 : 0.4)
             ForEach(issues.prefix(3)) { issue in
                 Button { store.selected = issue.id } label: {
                     Text(issue.subject).font(.system(size: 11.5)).lineLimit(1)
+                        .foregroundStyle(isLate(issue) ? Palette.red : Color.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4).frame(height: 18)
                         .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(WL.selected))
@@ -943,18 +958,18 @@ private struct TimelineWeeks: View {
 private struct TimelineLane: View {
     let row: Redmine.TreeRow
     @ObservedObject var store: RedmineStore
+    @Environment(\.pixelLength) private var pixel
 
     var body: some View {
         let issue = row.issue, from = store.timelineStart, days = RedmineStore.timelineDays
         let today = (Redmine.dayNumber(WorkDay.today()) ?? from) - from
-        let closed = store.statuses.first { $0.id == issue.status.id }?.isClosed == true
-        let late = !closed && issue.doneRatio < 100 && (Redmine.dayNumber(issue.dueDate) ?? Int.max) < today + from
+        let late = !store.isFinished(issue) && (Redmine.dayNumber(issue.dueDate) ?? Int.max) < today + from
         let bar = Redmine.bar(start: issue.startDate, due: issue.dueDate, from: from, days: days)
         Canvas { context, size in
             let unit = size.width / CGFloat(days)
             for week in Redmine.weeks(from: from, days: days) {
-                let x = CGFloat(week.offset) * unit
-                context.fill(Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)), with: .color(WL.border))
+                let x: CGFloat = (CGFloat(week.offset) * unit / pixel).rounded() * pixel
+                context.fill(Path(CGRect(x: x, y: 0, width: pixel, height: size.height)), with: .color(WL.border))
             }
             if let bar {
                 let rect = CGRect(x: CGFloat(bar.offset) * unit, y: 11, width: max(CGFloat(bar.length) * unit, 4), height: 12)
@@ -1008,7 +1023,7 @@ private struct TableRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover.on = $0 }
-        .overlay(alignment: .bottom) { Rectangle().fill(WL.border).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Hairline(color: WL.border) }
         .contextMenu {
             Button("일감 열기") { store.selected = issue.id }
             if !row.isContext {
@@ -1069,7 +1084,7 @@ private struct TableRow: View {
                 Text("\(issue.doneRatio)%").font(WL.caption.monospacedDigit()).foregroundStyle(WL.muted)
             }
         case .due:
-            if let due = issue.dueDate { DueText(due: due, finished: issue.doneRatio >= 100 || store.statuses.first { $0.id == issue.status.id }?.isClosed == true) } else {
+            if let due = issue.dueDate { DueText(due: due, finished: store.isFinished(issue)) } else {
                 Text("—").font(WL.caption).foregroundStyle(WL.faint)
             }
         case .updated:
@@ -1367,7 +1382,7 @@ struct RedmineIssueSheet: View {
                 Text(issue.subject).font(.system(size: 22, weight: .semibold)).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text([issue.author.map { "\($0.name)이(가) 등록" }, issue.createdOn.flatMap(Redmine.date).map { WorkLogFormat.when($0) },
+            Text([issue.author.map { "\($0.name)\(Josa.of($0.name, .i)) 등록" }, issue.createdOn.flatMap(Redmine.date).map { WorkLogFormat.when($0) },
                   issue.updated.map { "마지막 수정 " + WorkLogFormat.when($0) }]
                 .compactMap { $0 }.joined(separator: " · "))
                 .font(WL.caption).foregroundStyle(WL.quiet)
@@ -1469,7 +1484,7 @@ struct RedmineIssueSheet: View {
                         menu(issue.status.name) {
                             ForEach(store.statuses) { status in
                                 let blocked = store.isBlocked(from: issue.status.id, to: status.id)
-                                Button(status.name + (blocked ? " (전에 막힘)" : "")) { change(issue.id, "상태를 \(status.name)(으)로 바꿀까요?", Redmine.Change(statusID: status.id)) }
+                                Button(status.name + (blocked ? " (전에 막힘)" : "")) { change(issue.id, "상태를 \(status.name)\(Josa.of(status.name, .ro)) 바꿀까요?", Redmine.Change(statusID: status.id)) }
                                     .disabled(status.id == issue.status.id)
                             }
                         }
@@ -1477,7 +1492,7 @@ struct RedmineIssueSheet: View {
                     fieldRow("우선순위") {
                         menu(issue.priority.name) {
                             ForEach(store.priorities) { priority in
-                                Button(priority.name) { change(issue.id, "우선순위를 \(priority.name)(으)로 바꿀까요?", Redmine.Change(priorityID: priority.id)) }
+                                Button(priority.name) { change(issue.id, "우선순위를 \(priority.name)\(Josa.of(priority.name, .ro)) 바꿀까요?", Redmine.Change(priorityID: priority.id)) }
                                     .disabled(priority.id == issue.priority.id)
                             }
                         }
@@ -1487,7 +1502,7 @@ struct RedmineIssueSheet: View {
                             Button("나에게") { assignToMe(issue) }.disabled(store.me.map { $0.id == issue.assignedTo?.id } ?? false)
                             Divider()
                             ForEach(store.people[issue.project.id] ?? []) { person in
-                                Button(person.name) { change(issue.id, "담당자를 \(person.name)(으)로 바꿀까요?", Redmine.Change(assignedToID: person.id)) }
+                                Button(person.name) { change(issue.id, "담당자를 \(person.name)\(Josa.of(person.name, .ro)) 바꿀까요?", Redmine.Change(assignedToID: person.id)) }
                                     .disabled(person.id == issue.assignedTo?.id)
                             }
                             Divider()
@@ -1497,7 +1512,7 @@ struct RedmineIssueSheet: View {
                     fieldRow("트래커") {
                         menu(issue.tracker.name) {
                             ForEach(store.projects.first { $0.id == issue.project.id }?.trackers ?? store.trackers) { tracker in
-                                Button(tracker.name) { change(issue.id, "트래커를 \(tracker.name)(으)로 바꿀까요?", Redmine.Change(trackerID: tracker.id)) }
+                                Button(tracker.name) { change(issue.id, "트래커를 \(tracker.name)\(Josa.of(tracker.name, .ro)) 바꿀까요?", Redmine.Change(trackerID: tracker.id)) }
                                     .disabled(tracker.id == issue.tracker.id)
                             }
                         }
@@ -1558,7 +1573,7 @@ struct RedmineIssueSheet: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: 36)
-        .overlay(alignment: .bottom) { Rectangle().fill(WL.border).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Hairline(color: WL.border) }
     }
 
     /// 값 자리에 둔 메뉴. 값 글자에 작은 화살표를 붙여 누를 수 있다는 것을 보인다.

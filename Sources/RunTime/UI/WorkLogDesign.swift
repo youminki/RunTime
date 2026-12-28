@@ -84,7 +84,7 @@ struct RowDivider: View {
     var inset: CGFloat = 40
 
     var body: some View {
-        Rectangle().fill(WL.border.opacity(0.6)).frame(height: 0.5).padding(.leading, inset)
+        Hairline(color: WL.border.opacity(0.6)).padding(.leading, inset)
     }
 }
 

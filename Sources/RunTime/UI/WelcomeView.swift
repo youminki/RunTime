@@ -68,7 +68,7 @@ struct WelcomeView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .overlay(alignment: .top) {
-            Rectangle().fill(Palette.separator).frame(height: 0.5).padding(.leading, 44)
+            Hairline(color: Palette.separator).padding(.leading, 44)
         }
     }
 }

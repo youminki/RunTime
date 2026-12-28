@@ -51,8 +51,8 @@ enum TeamsOpener {
             let result: Result
             if !opened { result = .failed("팀즈를 열지 못했습니다. 보고서는 복사해 두었습니다") }
             else if !autoPaste { result = .copied(nil) }
-            else if pwa == nil { result = .copied("팀즈 앱(PWA)이 아니라 붙여 넣기는 직접 하세요") }
-            else if !automate { result = .copied("손쉬운 사용 권한이 없어 붙여 넣기는 직접 하세요") }
+            else if pwa == nil { result = .copied("팀즈 앱(PWA)이 아니라 붙여넣기는 직접 하세요") }
+            else if !automate { result = .copied("손쉬운 사용 권한이 없어 붙여넣기는 직접 하세요") }
             else if before == nil { result = .copied("팀즈 화면을 읽지 못해 붙여 넣지 않았습니다") }
             else { result = paste(into: pwa!.bundle, before: before, key: key, link: link, check: firstLine, autoSend: autoSend) }
             DispatchQueue.main.async {

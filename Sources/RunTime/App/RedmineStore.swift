@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SearchCore
 import UniformTypeIdentifiers
 import WorkLogCore
 
@@ -565,6 +566,10 @@ final class RedmineStore: ObservableObject {
         }
     }
 
+    func isFinished(_ issue: Redmine.Issue) -> Bool {
+        issue.doneRatio >= 100 || statuses.first { $0.id == issue.status.id }?.isClosed == true
+    }
+
     private func loadMeta() {
         guard let (base, key) = credentials else { return }
         loadMyCounts()
@@ -840,7 +845,7 @@ final class RedmineStore: ObservableObject {
             self.replaceInList(issue)
             let dropped = change.unapplied(before: before, after: issue)
             guard dropped.isEmpty else {
-                self.flash = "#\(id)의 \(dropped.joined(separator: ", "))은(는) 레드마인이 받지 않았습니다. 권한·워크플로에서 막혔거나 하위 일감이나 상태로 정해지는 칸입니다"
+                self.flash = "#\(id)의 \(dropped.joined(separator: ", "))\(Josa.of(dropped.last ?? "", .eun)) 레드마인이 받지 않았습니다. 권한·워크플로에서 막혔거나 하위 일감이나 상태로 정해지는 칸입니다"
                 return done(false, true)
             }
             done(true, true)

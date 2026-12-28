@@ -1,3 +1,4 @@
+import SearchCore
 import SwiftUI
 
 /// Petdex 펫 찾기. 썸네일을 누르면 내려받아 바로 러너로 고른다.
@@ -148,7 +149,7 @@ struct PetdexBrowser: View {
                 // 받는 사이 다른 펫을 눌렀으면 마지막으로 누른 펫을 고른다
                 guard form.pending == pet.slug else { return }
                 settings.customRunnerID = PetdexStore.storageID(pet.slug)
-                form.show("'\(pet.name)'을(를) 러너로 골랐습니다.", error: false)
+                form.show("'\(pet.name)'\(Josa.of(pet.name, .eul)) 러너로 골랐습니다.", error: false)
             case .failure(PetdexStore.InstallError.inProgress):
                 break
             case .failure(let error):
