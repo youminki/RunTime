@@ -289,3 +289,22 @@ struct PeriodSummaryTests {
         #expect(Date().timeIntervalSince(start) < WeeklyWindow.duration)
     }
 }
+
+struct CacheDurationCostTests {
+    @Test func hourLongCacheWritesCostTwiceTheInput() throws {
+        let line = """
+        {"type":"assistant","timestamp":"2026-07-13T03:01:38.767Z","requestId":"r","message":{"id":"m","model":"claude-sonnet-5","usage":{"cache_creation_input_tokens":1000000,"cache_creation":{"ephemeral_1h_input_tokens":400000,"ephemeral_5m_input_tokens":600000}}}}
+        """
+        let event = try #require(JSONLParser.parse(line: line))
+        #expect(event.cacheCreation1hTokens == 400_000)
+        #expect(event.totalTokens == 1_000_000)
+        func cost(input: Int = 0, write: Int = 0) -> Double {
+            PricingTable.cost(of: UsageEvent(timestamp: event.timestamp, model: event.model, requestId: "r", messageId: "m",
+                                             inputTokens: input, outputTokens: 0, cacheCreationTokens: write, cacheReadTokens: 0))
+        }
+        #expect(abs(PricingTable.cost(of: event) - cost(input: 800_000) - cost(write: 600_000)) < 0.0001)
+        // 꼴이 달라도 사용량은 읽는다
+        let odd = line.replacingOccurrences(of: #""ephemeral_1h_input_tokens":400000"#, with: #""ephemeral_1h_input_tokens":"x""#)
+        #expect(JSONLParser.parse(line: odd)?.cacheCreation1hTokens == 0)
+    }
+}

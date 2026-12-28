@@ -140,7 +140,13 @@ public enum ClaudeLogin {
         process.standardError = Pipe()
         do { try process.run() } catch { return .launchFailed }
         if process.arguments == ["-i"] {
-            input.fileHandleForWriting.write(Data(command.utf8))
+            // security가 읽기 전에 끝나면 SIGPIPE로 앱이 죽는다. 오류로만 받게 한다
+            _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            do { try input.fileHandleForWriting.write(contentsOf: Data(command.utf8)) } catch {
+                process.terminate()
+                process.waitUntilExit()
+                return .launchFailed
+            }
             try? input.fileHandleForWriting.close()
         }
         process.waitUntilExit()

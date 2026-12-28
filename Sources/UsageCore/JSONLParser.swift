@@ -41,6 +41,16 @@ public enum JSONLParser {
             let output_tokens: Int?
             let cache_creation_input_tokens: Int?
             let cache_read_input_tokens: Int?
+            let cache_creation: CacheCreation?
+        }
+
+        /// 캐시 쓰기를 유지 시간별로 나눈 값. 꼴이 다르면 비운다.
+        struct CacheCreation: Decodable {
+            let oneHour: Int?
+            enum CodingKeys: String, CodingKey { case oneHour = "ephemeral_1h_input_tokens" }
+            init(from decoder: Decoder) throws {
+                oneHour = try? decoder.container(keyedBy: CodingKeys.self).decode(Int.self, forKey: .oneHour)
+            }
         }
     }
 
@@ -82,6 +92,7 @@ public enum JSONLParser {
             outputTokens: usage.output_tokens ?? 0,
             cacheCreationTokens: usage.cache_creation_input_tokens ?? 0,
             cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+            cacheCreation1hTokens: usage.cache_creation?.oneHour ?? 0,
             entrypoint: record.entrypoint,
             clientVersion: record.version?.value,
             // 서브에이전트(사이드체인)가 끝난 것은 사람이 기다리는 대화가 끝난 것이 아니다

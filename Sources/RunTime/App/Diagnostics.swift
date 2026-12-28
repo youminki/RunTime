@@ -23,9 +23,10 @@ enum Diagnostics {
         queue.async {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             if let handle = try? FileHandle(forWritingTo: logURL) {
-                handle.seekToEndOfFile()
-                handle.write(Data(line.utf8))
-                let size = handle.offsetInFile
+                // write(_:)는 디스크가 꽉 차면 잡을 수 없는 예외로 앱을 죽인다
+                let start = (try? handle.seekToEnd()) ?? 0
+                try? handle.write(contentsOf: Data(line.utf8))
+                let size = (try? handle.offset()) ?? start
                 try? handle.close()
                 if size > maxBytes, let text = try? String(contentsOf: logURL, encoding: .utf8) {
                     let lines = text.components(separatedBy: "\n")

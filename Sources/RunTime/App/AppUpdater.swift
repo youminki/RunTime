@@ -32,6 +32,10 @@ final class AppUpdater: ObservableObject {
         static let auto = "autoUpdate", lastCheck = "updateLastCheck"
         /// 업데이터가 설치를 시작한 대상 커밋. 다음에 켜졌을 때 "업데이트했어요"를 말할지 정한다.
         static let installing = "updateInstalling"
+        /// 설치를 시작한 빌드의 커밋. 다시 켜졌을 때 그대로면 설치가 끝나지 않은 것이다.
+        static let from = "updateFrom"
+        /// 설치가 끝나지 않은 채 다시 켜진 대상 커밋. 같은 커밋으로 또 그러면 자동으로 다시 하지 않는다.
+        static let interrupted = "updateInterrupted"
         /// 자동 업데이트가 실패한 대상 커밋. 같은 커밋으로는 다시 자동 시도하지 않는다.
         static let failedTarget = "updateFailedTarget"
         /// 설치하려고 앱을 끌 때 열려 있던 창. 새 빌드가 켜지면 다시 연다.
@@ -128,8 +132,18 @@ final class AppUpdater: ObservableObject {
         guard let build else { return }
         let defaults = UserDefaults.standard
         // 업데이터가 설치한 뒤 처음 켜졌을 때만 (직접 다른 커밋을 설치한 경우는 말하지 않는다)
-        if defaults.string(forKey: Key.installing) != nil {
+        let from = defaults.string(forKey: Key.from)
+        defaults.removeObject(forKey: Key.from)
+        if let target = defaults.string(forKey: Key.installing), from == build.commit {
+            // 빌드하는 사이 앱이나 Mac이 꺼졌거나, install.sh가 앱을 끈 뒤 실패해 옛 앱을 다시 열었다
+            if defaults.string(forKey: Key.interrupted) == target { defaults.set(target, forKey: Key.failedTarget) }
+            defaults.set(target, forKey: Key.interrupted)
+            windowsToReopen = defaults.stringArray(forKey: Key.reopen) ?? []
+            for key in [Key.installing, Key.reopen, Key.installingNotes, Key.silent, Key.startedAt] { defaults.removeObject(forKey: key) }
+            Diagnostics.record("업데이트", "설치가 끝나지 않은 채 다시 켜짐: \(build.commit.prefix(7))")
+        } else if defaults.string(forKey: Key.installing) != nil {
             defaults.removeObject(forKey: Key.installing)
+            defaults.removeObject(forKey: Key.interrupted)
             windowsToReopen = defaults.stringArray(forKey: Key.reopen) ?? []
             defaults.removeObject(forKey: Key.reopen)
             // 자동 업데이트도 무엇이 바뀌었는지는 알린다. 패치노트를 만들 수 없을 때만 한 줄로 말한다
@@ -276,11 +290,12 @@ final class AppUpdater: ObservableObject {
         guard let comparison, status == 200 else {
             let reason = failed ? "GitHub에 연결하지 못했습니다." : "확인하지 못했습니다 (HTTP \(status))."
             // 30분마다 같은 까닭으로 쌓이지 않게 바뀔 때만 남긴다
-            if state != .failed(reason) { Diagnostics.record("업데이트", "확인 실패: \(reason)") }
+            recordOnce("확인 실패: \(reason)")
             state = .failed(reason)
             reportStuckCheck(reason)
             return
         }
+        if lastNote?.hasPrefix("확인 실패") == true { lastNote = nil }
         // ahead: 기본 브랜치가 이 빌드보다 앞섬. diverged·behind는 이 빌드에 기본 브랜치에 없는 커밋이 있는 개발 빌드다
         guard comparison.status == "ahead", comparison.aheadBy > 0 else {
             state = .upToDate
@@ -466,6 +481,7 @@ final class AppUpdater: ObservableObject {
         installFailed = true
         stopProgress()
         UserDefaults.standard.removeObject(forKey: Key.installing)
+        UserDefaults.standard.removeObject(forKey: Key.from)
         UserDefaults.standard.removeObject(forKey: Key.reopen)
         UserDefaults.standard.removeObject(forKey: Key.startedAt)
         UserDefaults.standard.removeObject(forKey: Key.silent)
@@ -495,6 +511,9 @@ final class AppUpdater: ObservableObject {
             return .broken("설치할 때 쓴 폴더(\(path))가 없습니다. 다시 클론해서 ./install.sh를 실행하세요.")
         }
         guard let branch = git(["rev-parse", "--abbrev-ref", "HEAD"], in: path) else {
+            if path == worktreePath {
+                return .broken("처음 설치할 때 쓴 클론이 없어졌거나 옮겨졌습니다. 다시 클론해서 ./install.sh를 실행하세요.")
+            }
             return .broken("git을 실행하지 못했습니다.")
         }
         // 강제로 끝난 설치가 남긴 잠금(30분 넘음)은 install.sh가 치우므로 기다리지 않는다 (남은 잠금 때문에 업데이트가 영영 밀리지 않게)
@@ -628,9 +647,12 @@ final class AppUpdater: ObservableObject {
         if inWorktree {
             // 원격 브랜치만 새로 받아 전용 폴더에 꺼낸다. 개발 클론의 작업 파일·브랜치는 건드리지 않는다
             let worktree = quote(Self.worktreePath)
+            // 전용 폴더가 지워진 클론을 가리키면 git이 모두 실패하므로, 지금 클론의 것이 아니면 새로 만든다
+            let common = "rev-parse --path-format=absolute --git-common-dir"
             install = """
             cd \(quote(build.sourcePath)) && git fetch origin "+refs/heads/"\(branch)":refs/remotes/origin/"\(branch) \\
-              && { [ -e \(worktree)/.git ] || { git worktree prune && git worktree add --detach \(worktree) origin/\(branch); }; } \\
+              && { [ "$(git -C \(worktree) \(common) 2>/dev/null)" = "$(git \(common))" ] \\
+                || { rm -rf \(worktree) && git worktree prune && git worktree add --detach \(worktree) origin/\(branch); }; } \\
               && cd \(worktree) && git checkout --detach --force origin/\(branch) && ./install.sh && rm -rf dist
             """
         } else {
@@ -647,6 +669,7 @@ final class AppUpdater: ObservableObject {
         process.arguments = ["-f", "-c", script]
         process.environment = Self.gitEnvironment
         UserDefaults.standard.set(target ?? build.commit, forKey: Key.installing)
+        UserDefaults.standard.set(build.commit, forKey: Key.from)
         UserDefaults.standard.set(automatic, forKey: Key.silent)
         UserDefaults.standard.set(Array(incomingLines.suffix(30)), forKey: Key.installingNotes)
         UserDefaults.standard.set(openWindows(), forKey: Key.reopen)
@@ -665,6 +688,8 @@ final class AppUpdater: ObservableObject {
                     self.stopProgress()
                     self.state = .idle
                     UserDefaults.standard.removeObject(forKey: Key.startedAt)
+                    // 같은 버전을 자동으로 되풀이해 빌드하지 않는다
+                    if let target { UserDefaults.standard.set(target, forKey: Key.failedTarget) }
                     self.check()
                 } else if timedOut {
                     self.fail("업데이트가 \(Int(Self.installTimeout / 60))분 넘게 끝나지 않아 멈췄습니다. 로그: \(Self.logURL.path)",

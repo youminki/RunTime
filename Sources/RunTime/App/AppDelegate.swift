@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 업무 일지 창은 하루 종일 열어 두기도 해서, 다른 앱을 쓰는 동안은 쓰는 중으로 보지 않는다
         AppUpdater.shared.isInUse = { [weak self] in
             self?.popover?.isShown == true || NSApp.modalWindow != nil
+                || NSApp.windows.contains { $0.attachedSheet != nil }
                 || (NSApp.isActive && NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) })
         }
         AppUpdater.shared.openWindows = { [weak self] in
@@ -139,7 +140,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // install.sh가 pkill(SIGTERM)로 끄면 종료 알림 없이 꺼져, 일지에 마지막으로 친 글자가 저장되지 않는다
         signal(SIGTERM, SIG_IGN)
         let terminateSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        terminateSource.setEventHandler { NSApp.terminate(nil) }
+        terminateSource.setEventHandler {
+            // 시트나 알림 창이 떠 있으면 terminate가 무시돼, 앱은 옛 것이 도는데 번들만 바뀐다
+            for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
+            NSApp.terminate(nil)
+        }
         terminateSource.resume()
         self.terminateSource = terminateSource
         // 메뉴바가 있는 화면이 바뀌면(레티나↔일반, 메뉴바 높이) 레이어 배율과 칸 크기를 맞춘다

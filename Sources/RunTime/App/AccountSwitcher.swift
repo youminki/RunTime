@@ -66,6 +66,7 @@ final class AccountSwitcher: ObservableObject {
     var onSwitched: (Account, _ automatic: Bool) -> Void = { _, _ in }
 
     private static let listKey = "claudeAccounts"
+    private static let leftKey = "claudeAccountLeftAt"
     private static let autoKey = "claudeAccountAutoSwitch"
     private let defaults = UserDefaults.standard
     /// 키체인 `security` 호출은 허용 창이 뜨면 끝나지 않으므로 이 큐에서만 한다.
@@ -76,7 +77,10 @@ final class AccountSwitcher: ObservableObject {
     private var activatedAt: Date?
     /// 메인 전용. 계정별로 지금 계정에서 물러난 때. 그 계정으로 열어 둔 Claude Code 세션은 옛 리프레시 토큰을
     /// 메모리에 든 채 계속 도니, 그동안 앱이 먼저 토큰을 돌리면 그 세션의 로그인이 풀린다.
-    private var leftAt: [String: Date] = [:]
+    /// 앱이 업데이트로 다시 켜져도 이어지게 저장한다.
+    private var leftAt: [String: Date] = [:] {
+        didSet { defaults.set(leftAt, forKey: Self.leftKey) }
+    }
     /// 물러난 계정 토큰을 미리 새로 받지 않는 시간 (액세스 토큰 한 번의 수명).
     static let departedGrace: TimeInterval = 8 * 3600
     /// 쓰지 않는 계정 토큰은 만료 이만큼 전에 새로 받아 둔다. 오래 두면 리프레시 토큰까지 만료된다.
@@ -96,6 +100,7 @@ final class AccountSwitcher: ObservableObject {
            let saved = try? JSONDecoder().decode([Account].self, from: data) {
             accounts = saved
         }
+        leftAt = defaults.dictionary(forKey: Self.leftKey) as? [String: Date] ?? [:]
         activeID = ClaudeLogin.currentAccount()?.uuid
         migrateLegacy()
     }
@@ -264,7 +269,7 @@ final class AccountSwitcher: ObservableObject {
             DispatchQueue.main.async {
                 self.switching = false
                 self.lastError = error
-                if let error, !error.contains("네트워크") {
+                if let error, !error.contains("네트워크"), !error.contains("로그인이 풀렸습니다") {
                     ProblemReporter.screen("계정 전환", error, detail: "계정 \(self.accounts.count)개 · 자동 전환: \(automatic ? "예" : "아니오")")
                 }
                 if error == nil, let account = self.accounts.first(where: { $0.id == id }) {
@@ -359,7 +364,8 @@ final class AccountSwitcher: ObservableObject {
     func refreshOthers(now: Date = Date()) {
         // 요청 제한은 계정이 아니라 이 기기에 걸려, 막힌 동안 다른 계정을 조회하면 지금 계정도 늦게 풀린다
         guard !keychainOff, RateLimitGate.usage.blockedUntil(now: now) == nil else { return }
-        let due = others.filter { now.timeIntervalSince(othersFetchedAt[$0.id] ?? .distantPast) >= Self.othersRefreshInterval }
+        // 로그인이 풀린 계정은 다시 로그인할 때까지 묻지 않는다. 죽은 토큰을 계속 보내면 이 기기가 막힌다
+        let due = others.filter { $0.needsLogin != true && now.timeIntervalSince(othersFetchedAt[$0.id] ?? .distantPast) >= Self.othersRefreshInterval }
         guard !due.isEmpty else { return }
         for account in due { othersFetchedAt[account.id] = now }
         queue.async { [weak self] in
@@ -417,11 +423,16 @@ final class AccountSwitcher: ObservableObject {
         var usage: [String: ClaudeLogin.LastUsage] = [:]
         for account in accounts { usage[account.id] = account.lastUsage }
         guard let mine = usage[id], mine.effectivePercent(now: now) >= Self.autoSwitchLimit else { return }
-        guard let target = ClaudeLogin.autoSwitchTarget(current: id, usage: usage, candidates: accounts.map(\.id),
+        guard let target = ClaudeLogin.autoSwitchTarget(current: id, usage: usage,
+                                                        candidates: accounts.filter { $0.needsLogin != true }.map(\.id),
                                                         limit: Self.autoSwitchLimit, now: now)
         else { return }
         lastAutoSwitch = now
-        switchTo(target, automatic: true)
+        switchTo(target, automatic: true) { [weak self] error in
+            // 고른 계정의 로그인이 풀려 있었으면 이제 후보에서 빠졌으니 다음 계정을 본다
+            guard let self, error != nil, self.accounts.first(where: { $0.id == target })?.needsLogin == true else { return }
+            self.considerAutoSwitch(ignoreCooldown: true)
+        }
     }
 
     // MARK: - 쓰지 않는 계정 토큰 살려 두기
@@ -438,7 +449,7 @@ final class AccountSwitcher: ObservableObject {
 
     /// 쓰지 않는 계정들의 토큰을 살려 둔다. 계정 큐에서 돌고 끝나면 메인 스레드에서 결과를 넘긴다 (점검용).
     func keepOthersFresh(completion: @escaping ([(Account, Freshness)]) -> Void) {
-        let others = others
+        let others = others.filter { $0.needsLogin != true }
         queue.async { [weak self] in
             guard let self else { return }
             let results = others.map { ($0, self.freshCredentials(for: $0.id)) }

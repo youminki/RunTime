@@ -62,7 +62,20 @@ cp -R dist/RunTime.app "$TARGET/RunTime.app.new"
 pkill -a -x RunTime 2>/dev/null || true
 pkill -a -x TokenCat 2>/dev/null || true
 # 종료가 끝나기 전에 open하면 LaunchServices가 -600으로 실행을 거부한다
-for _ in $(seq 1 50); do pgrep -a -x RunTime > /dev/null || pgrep -a -x TokenCat > /dev/null || break; sleep 0.1; done
+ME=$(id -u)
+running() { pgrep -a -U "$ME" -x RunTime > /dev/null || pgrep -a -U "$ME" -x TokenCat > /dev/null; }
+for _ in $(seq 1 100); do running || break; sleep 0.1; done
+# 도는 앱의 번들을 바꾸면 옛 앱이 깨진 채 남는다
+if running; then
+  rm -rf "$TARGET/RunTime.app.new"
+  # 멈춰 있던 앱이 뒤늦게 꺼지면 다시 열어 준다. 그사이 다른 설치가 돌면 그쪽이 연다
+  ( for _ in $(seq 1 60); do
+      sleep 1
+      if ! running; then [ -d "$LOCK" ] || open "$TARGET/RunTime.app"; break; fi
+    done ) > /dev/null 2>&1 &
+  echo "✗ 실행 중인 RunTime이 꺼지지 않았습니다. 열린 창을 닫고 앱을 끈 뒤 다시 실행하세요." >&2
+  exit 1
+fi
 # 여기부터 실패하면 무엇이든 다시 띄운다 (메뉴바 러너가 조용히 사라지지 않게)
 trap 'open "$TARGET/RunTime.app" 2>/dev/null || open "$TARGET/RunTime.app.new" 2>/dev/null || open dist/RunTime.app 2>/dev/null || true' ERR
 
@@ -99,8 +112,14 @@ if [ ${#OLDS[@]} -gt 0 ]; then
   done
 fi
 
-rm -rf "$TARGET/RunTime.app"
-mv "$TARGET/RunTime.app.new" "$TARGET/RunTime.app"
+# 옛 앱은 새 앱이 들어간 뒤에 지운다
+rm -rf "$TARGET/RunTime.app.old"
+[ ! -d "$TARGET/RunTime.app" ] || mv "$TARGET/RunTime.app" "$TARGET/RunTime.app.old"
+mv "$TARGET/RunTime.app.new" "$TARGET/RunTime.app" || {
+  [ ! -d "$TARGET/RunTime.app.old" ] || mv "$TARGET/RunTime.app.old" "$TARGET/RunTime.app"
+  false
+}
+rm -rf "$TARGET/RunTime.app.old" || true
 # 같은 자리에 덮어쓰면 Finder·Dock이 옛 아이콘을 계속 보여 줘서, 날짜를 바꾸고 LaunchServices에 다시 알린다
 touch "$TARGET/RunTime.app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET/RunTime.app" 2>/dev/null || true

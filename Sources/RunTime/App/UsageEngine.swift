@@ -554,12 +554,12 @@ final class UsageEngine: ObservableObject {
     private static let summaryBoundaryKey = "weeklySummaryBoundary"
 
     /// 새 주가 시작된 뒤 처음 보는 틱에 지난 7일을 한 번 요약해 알린다. 처음 설치한 주에는 기준만 잡는다.
-    /// 공식 연동을 켜고 끄면 주의 경계가 공식 리셋과 월요일 사이를 오가 한 번 더 알릴 수 있다.
+    /// 계정을 바꾸거나 공식 연동을 켜고 끄면 주의 경계가 옮겨 가므로, 앞 요약에서 6일이 지나야 새 주로 본다.
     private func checkWeeklySummary(nextReset: Date?, now: Date, enabled: Bool) {
         let boundary = WeeklyWindow.currentStart(nextReset: nextReset, now: now)
         let defaults = UserDefaults.standard
         let stored = defaults.double(forKey: Self.summaryBoundaryKey)
-        guard stored == 0 || boundary.timeIntervalSince1970 > stored + 3600 else { return }
+        guard stored == 0 || boundary.timeIntervalSince1970 > stored + 6 * 24 * 3600 else { return }
         defaults.set(boundary.timeIntervalSince1970, forKey: Self.summaryBoundaryKey)
         // 처음이거나, 잠자기·꺼짐으로 이틀 넘게 지난 주의 요약은 보내지 않는다
         guard stored != 0, enabled, now.timeIntervalSince(boundary) < 2 * 24 * 3600 else { return }

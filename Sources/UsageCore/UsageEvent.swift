@@ -10,6 +10,8 @@ public struct UsageEvent: Equatable, Sendable {
     public let outputTokens: Int
     public let cacheCreationTokens: Int
     public let cacheReadTokens: Int
+    /// `cacheCreationTokens` 가운데 1시간 유지로 쓴 몫. 5분 유지보다 비싸다.
+    public let cacheCreation1hTokens: Int
     /// 레코드 최상위 entrypoint (실측: "cli", "claude-desktop"). 프로그래매틱 구분용.
     public let entrypoint: String?
     /// 기록한 Claude Code 버전 (실측: "2.1.283"). 공식 조회 User-Agent에 쓴다.
@@ -35,7 +37,7 @@ public struct UsageEvent: Equatable, Sendable {
 
     public init(timestamp: Date, model: String, requestId: String, messageId: String,
                 inputTokens: Int, outputTokens: Int,
-                cacheCreationTokens: Int, cacheReadTokens: Int,
+                cacheCreationTokens: Int, cacheReadTokens: Int, cacheCreation1hTokens: Int = 0,
                 entrypoint: String? = nil, clientVersion: String? = nil, endsTurn: Bool = false, project: String? = nil) {
         self.timestamp = timestamp
         self.model = model
@@ -45,6 +47,7 @@ public struct UsageEvent: Equatable, Sendable {
         self.outputTokens = outputTokens
         self.cacheCreationTokens = cacheCreationTokens
         self.cacheReadTokens = cacheReadTokens
+        self.cacheCreation1hTokens = min(max(cacheCreation1hTokens, 0), cacheCreationTokens)
         self.entrypoint = entrypoint
         self.clientVersion = clientVersion
         self.endsTurn = endsTurn

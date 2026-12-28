@@ -32,13 +32,17 @@ public enum PricingTable {
             .rates
     }
 
+    /// 1시간 유지 캐시 쓰기는 입력 단가의 2배 (Anthropic 가격표). `cacheWrite`는 5분 유지 단가다.
+    static let hourCacheMultiplier = 2.0
+
     /// 이벤트 1건의 추정 비용(USD). 단가 미등록 모델은 0 (관용적 처리).
     public static func cost(of event: UsageEvent) -> Double {
         guard let r = rates(forModel: event.model) else { return 0 }
         let mtok = 1_000_000.0
         return Double(event.inputTokens) / mtok * r.input
             + Double(event.outputTokens) / mtok * r.output
-            + Double(event.cacheCreationTokens) / mtok * r.cacheWrite
+            + Double(event.cacheCreationTokens - event.cacheCreation1hTokens) / mtok * r.cacheWrite
+            + Double(event.cacheCreation1hTokens) / mtok * r.input * hourCacheMultiplier
             + Double(event.cacheReadTokens) / mtok * r.cacheRead
     }
 }

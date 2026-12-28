@@ -86,6 +86,7 @@ public final class UsageStore {
                         timestamp: old.timestamp, model: old.model, requestId: old.requestId, messageId: old.messageId,
                         inputTokens: event.inputTokens, outputTokens: event.outputTokens,
                         cacheCreationTokens: event.cacheCreationTokens, cacheReadTokens: event.cacheReadTokens,
+                        cacheCreation1hTokens: event.cacheCreation1hTokens,
                         entrypoint: old.entrypoint, clientVersion: old.clientVersion,
                         endsTurn: old.endsTurn || event.endsTurn, project: old.project)
                     seenKeys[event.dedupKey] = event.totalTokens
