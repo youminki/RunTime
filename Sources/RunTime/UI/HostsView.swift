@@ -1240,6 +1240,11 @@ private struct HostsAddSheet: View {
         }
         if form.turnOffOld { store.draft.setEnabled(plan.conflicting, false) }
         store.draft.setEnabled(plan.reenable, true)
+        if let expiry {
+            for item in plan.reenable {
+                store.draft.update(item, ip: item.ip, name: item.name, note: HostsFile.note(item.note, until: expiry))
+            }
+        }
         store.draft.add(records, to: form.targetGroup)
         page.sheet = nil
         page.flash("\(plan.count)개를 추가했습니다. 아래에서 저장하면 파일에 씁니다")

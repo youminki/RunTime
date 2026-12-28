@@ -270,8 +270,8 @@ public struct HostsFile: Equatable {
         guard let item = locate(item), var record = lines[item.line].record, record.enabled != enabled else { return }
         if record.names.count == 1 { return setLine(item.line, enabled) }
         record.names.remove(at: item.slot)
-        lines[item.line] = Line(record: record)
-        lines.insert(Line(record: Record(ip: item.ip, names: [item.name], enabled: enabled, note: item.note)), at: item.line + 1)
+        let split = Record(ip: item.ip, names: [item.name], enabled: enabled, note: item.note)
+        lines.replaceSubrange(item.line...item.line, with: Self.written(record) + [Line(record: split)])
     }
 
     /// 여러 항목을 한 번에. 한 줄의 이름이 다 들었으면 그 줄을 통째로 바꾸고, 줄 번호가 밀리지 않게 아래 줄부터 고친다.
@@ -295,15 +295,28 @@ public struct HostsFile: Equatable {
     private mutating func setLine(_ index: Int, _ enabled: Bool) {
         guard var record = lines[index].record, record.enabled != enabled else { return }
         record.enabled = enabled
-        let raw = lines[index].raw
-        lines[index].raw = enabled ? String(raw.drop { $0 == "#" || $0 == " " || $0 == "\t" }) : "#" + raw
+        let old = lines[index].raw
+        let raw = enabled ? String(old.drop { $0 == "#" || $0 == " " || $0 == "\t" }) : "#" + old
+        guard case .entry = Self.parse(raw) else {
+            lines.replaceSubrange(index...index, with: Self.written(record))
+            return
+        }
+        lines[index].raw = raw
         lines[index].kind = .entry(record)
+    }
+
+    /// 파일에 쓸 줄. 점 없는 이름이 여럿인 줄(`#10.0.0.1 nas printer`)은 끄면 설명 글로 읽혀 다시 켤 수 없으므로 이름마다 나눈다.
+    static func written(_ record: Record) -> [Line] {
+        if case .entry = parse(record.text) { return [Line(record: record)] }
+        return record.names.map { Line(record: Record(ip: record.ip, names: [$0], enabled: record.enabled, note: record.note)) }
     }
 
     public mutating func remove(_ item: Item) {
         guard let item = locate(item), var record = lines[item.line].record else { return }
         record.names.remove(at: item.slot)
-        if record.names.isEmpty { lines.remove(at: item.line) } else { lines[item.line] = Line(record: record) }
+        if record.names.isEmpty { lines.remove(at: item.line) } else {
+            lines.replaceSubrange(item.line...item.line, with: Self.written(record))
+        }
     }
 
     /// 주소·이름·메모를 바꾼다. 이름이 여럿인 줄이면 그 이름만 떼어 바꾼다.
@@ -314,15 +327,14 @@ public struct HostsFile: Equatable {
             lines[item.line] = Line(record: changed)
         } else {
             record.names.remove(at: item.slot)
-            lines[item.line] = Line(record: record)
-            lines.insert(Line(record: changed), at: item.line + 1)
+            lines.replaceSubrange(item.line...item.line, with: Self.written(record) + [Line(record: changed)])
         }
     }
 
     /// 그 이름의 묶음 끝에 넣는다. 묶음이 없으면 파일 끝에 머리를 달아 새로 만든다.
     public mutating func add(_ records: [Record], to group: String?) {
         guard !records.isEmpty else { return }
-        let added = records.map(Line.init(record:))
+        let added = records.flatMap(Self.written)
         let name = group?.trimmingCharacters(in: .whitespaces) ?? ""
         if let section = sections.last(where: { name.isEmpty ? $0.title == nil : $0.title == name }),
            let last = section.items.map(\.line).max() {

@@ -154,6 +154,7 @@ public enum PortRestart {
         return Array(Set(result))
     }
 
+    /// 1024 아래 포트를 특정 주소에 묶으면 권한 오류(EACCES)가 난다. 쓰는 중이라는 뜻이 아니라서 접속해 보고 가린다.
     static func canBind(_ port: Int, address: String, family: Int32, missingIsFree: Bool = false) -> Bool {
         let fd = socket(family, SOCK_STREAM, 0)
         // IPv6를 끈 맥에서는 그 주소로 뜰 서버도 없다
@@ -171,15 +172,34 @@ public enum PortRestart {
             let bound = withUnsafePointer(to: &addr) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
             }
-            return bound || (missingIsFree && errno == EADDRNOTAVAIL)
+            if bound { return true }
+            if errno == EACCES {
+                return !withUnsafePointer(to: &addr) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { answers($0, socklen_t(MemoryLayout<sockaddr_in>.size), family) }
+                }
+            }
+            return missingIsFree && errno == EADDRNOTAVAIL
         }
         var addr = sockaddr_in6()
         addr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
         addr.sin6_family = sa_family_t(AF_INET6)
         addr.sin6_port = in_port_t(port).bigEndian
         inet_pton(AF_INET6, address, &addr.sin6_addr)
-        return withUnsafePointer(to: &addr) {
+        let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) == 0 }
         }
+        if bound { return true }
+        guard errno == EACCES else { return false }
+        return !withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { answers($0, socklen_t(MemoryLayout<sockaddr_in6>.size), family) }
+        }
+    }
+
+    /// 이 맥의 그 주소에 듣는 서버가 있는지 접속해 본다.
+    private static func answers(_ address: UnsafePointer<sockaddr>, _ length: socklen_t, _ family: Int32) -> Bool {
+        let fd = socket(family, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return connect(fd, address, length) == 0
     }
 }

@@ -147,6 +147,17 @@ extension PortScan {
     private static let containerNames = ["com.docker", "OrbStack", "limactl", "colima", "gvproxy", "vpnkit", "rancher"]
     private static let containerApps = ["/Docker.app/", "/OrbStack.app/", "/Rancher Desktop.app/", "/Podman Desktop.app/"]
 
+    /// `brew services`로 띄웠을 만한 프로그램이면 그 이름. node·python 같은 실행 환경은 서비스가 아니라
+    /// 부모를 잃은 개발 서버라 뺀다.
+    public static func homebrewService(path: String?) -> String? {
+        guard let formula = homebrewFormula(path: path) else { return nil }
+        let base = formula.split(separator: "@").first.map(String.init) ?? formula
+        let runtimes: Set<String> = ["node", "python", "ruby", "php", "deno", "bun", "openjdk", "go", "perl", "uv", "dotnet", "elixir", "erlang"]
+        // php는 실행 환경이면서 php-fpm 서비스이기도 하다
+        if base == "php", path?.hasSuffix("/php-fpm") == true { return formula }
+        return runtimes.contains(base) ? nil : formula
+    }
+
     /// Homebrew로 설치한 프로그램이면 그 이름 (`/opt/homebrew/opt/mariadb/bin/mariadbd` → `mariadb`).
     public static func homebrewFormula(path: String?) -> String? {
         guard let path, let match = path.range(of: #"^/(opt/homebrew|usr/local)/(opt|Cellar)/[^/]+"#, options: .regularExpression) else { return nil }

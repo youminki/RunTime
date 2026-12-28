@@ -24,8 +24,11 @@ extension HostsFile {
 
     /// 메모에서 기한(`~yyyy-MM-dd`)을 바꾸거나 넣는다. `day`가 nil이면 뺀다.
     public static func note(_ note: String?, until day: String?) -> String? {
-        var parts = (note ?? "").components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0.range(of: #"^~[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) == nil }
+        // 손으로 적은 메모는 글 가운데 기한이 있기도 하다 (`임시 ~2026-11-01`). 읽을 때처럼 어디 있든 뺀다
+        var parts = (note ?? "").components(separatedBy: " · ").map {
+            $0.replacingOccurrences(of: #"\s*~[0-9]{4}-[0-9]{2}-[0-9]{2}"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
         if let day { parts.append("~" + day) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

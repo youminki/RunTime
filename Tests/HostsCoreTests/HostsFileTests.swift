@@ -398,3 +398,28 @@ private let sample = """
         #expect(HostsFormatter.organized(after).text == after.text)
     }
 }
+
+@Suite struct HostsDotlessNameTests {
+    @Test func dotlessNamesCanBeTurnedOffAndOnAgain() {
+        var file = HostsFile("10.0.0.1 nas printer # 사무실\n")
+        file.setEnabled(file.items, false)
+        var reread = HostsFile(file.text)
+        #expect(reread.items.map(\.name) == ["nas", "printer"])
+        #expect(reread.items.allSatisfy { !$0.enabled && $0.note == "사무실" })
+        reread.setEnabled(reread.items, true)
+        #expect(HostsFile(reread.text).items.filter(\.enabled).map(\.name) == ["nas", "printer"])
+    }
+
+    @Test func turningOffOneOfThreeKeepsTheRest() {
+        var file = HostsFile("10.0.0.1 nas printer cam\n")
+        file.setEnabled(file.items.filter { $0.name == "printer" }, false)
+        let items = HostsFile(file.text).items
+        #expect(items.filter(\.enabled).map(\.name) == ["nas", "cam"])
+        #expect(items.filter { !$0.enabled }.map(\.name) == ["printer"])
+    }
+
+    @Test func newLimitReplacesOneWrittenInsideTheMemo() {
+        #expect(HostsFile.note("임시 ~2026-11-01", until: "2026-12-31") == "임시 · ~2026-12-31")
+        #expect(HostsFile.note("임시 ~2026-11-01", until: nil) == "임시")
+    }
+}

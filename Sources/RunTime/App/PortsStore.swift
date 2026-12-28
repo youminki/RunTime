@@ -82,7 +82,7 @@ final class PortsStore: ObservableObject {
         /// `brew services`로 켠 서비스의 이름. launchd가 다시 띄우므로 종료만으로는 꺼지지 않는다.
         var brewService: String? {
             guard group.root.ppid == 1 else { return nil }
-            return PortScan.homebrewFormula(path: path)
+            return PortScan.homebrewService(path: path)
         }
 
         /// 종료를 막은 이유. 끌 수 있으면 nil.
@@ -103,7 +103,7 @@ final class PortsStore: ObservableObject {
     /// 끄거나 다시 시작하는 중인 서버와 그 상태 글.
     @Published private(set) var busy: [Int: String] = [:]
     /// 다시 시작한 서버의 로그. 열쇠는 새로 띄운 프로세스 pid.
-    private var logs: [Int: URL] = [:]
+    private var logs: [Int: (url: URL, started: UInt64?)] = [:]
     private var timer: Timer?
     private var scanning = false
     /// 늦게 끝난 옛 스캔이 새 결과를 덮지 않게 매긴 번호.
@@ -172,9 +172,10 @@ final class PortsStore: ObservableObject {
         switch result {
         case .success(var list):
             problem = nil
-            // 끝난 서버의 로그는 버린다. 나중에 같은 pid를 받은 다른 프로그램에 붙지 않게
-            logs = logs.filter { entry in list.contains { $0.id == entry.key } }
-            for index in list.indices { list[index].log = logs[list[index].id] }
+            // 끝난 서버의 로그는 버린다. 나중에 같은 pid를 받은 다른 프로그램에 붙지 않게 시작 시각으로 가린다.
+            // 아직 포트를 열지 않은 서버는 목록에 없어도 남긴다
+            logs = logs.filter { $0.value.started != nil && Self.started($0.key) == $0.value.started }
+            for index in list.indices { list[index].log = logs[list[index].id]?.url }
             if list != servers { servers = list }
         case .failure(let error):
             problem = error.message
@@ -265,7 +266,8 @@ final class PortsStore: ObservableObject {
         guard (try? process.run()) != nil else { return nil }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return String(data: data, encoding: .utf8)
+        // 명령줄에 깨진 글자가 하나 있어도 목록 전체를 버리지 않는다
+        return String(decoding: data, as: UTF8.self)
     }
 
     // MARK: 시연
@@ -327,6 +329,7 @@ final class PortsStore: ObservableObject {
     private nonisolated static func stop(_ server: Server, force: Bool) -> (Bool, String) {
         let root = server.group.root
         let processes = PortScan.parse(ps: run("/bin/ps", ["-axww", "-o", "pid=,ppid=,command="]) ?? "")
+        guard !processes.isEmpty else { return (false, "프로세스 목록을 읽지 못해 종료하지 않았습니다. 다시 시도하세요") }
         // 목록을 읽은 뒤 그 pid가 끝나고 다른 프로그램이 같은 번호를 받았을 수 있다
         guard let current = processes.first(where: { $0.pid == root.pid }) else {
             return (true, "\(server.primaryPort)번 포트 서버는 이미 종료됐습니다")
@@ -422,7 +425,8 @@ final class PortsStore: ObservableObject {
             case .failure(let error):
                 finish(false, error.message, log)
             case .success(let pid):
-                DispatchQueue.main.async { self?.logs[pid] = log }
+                let started = Self.started(pid)
+                DispatchQueue.main.async { self?.logs[pid] = (log, started) }
                 // 개발 서버는 뜨는 데 몇 초 걸린다. 15초까지 새로 띄운 프로세스가 그 포트를 여는지 본다
                 for _ in 0..<60 {
                     if Self.listens(port, under: pid) {

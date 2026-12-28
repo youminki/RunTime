@@ -143,3 +143,12 @@ private func port(_ number: Int, _ pid: Int, _ name: String = "node", _ address:
         guard case .failure = PortRestart.plan(chain: only, from: 8000, to: 8000) else { Issue.record("셸만 남은 실행을 다시 띄우려 함"); return }
     }
 }
+
+@Suite struct PortGuessTests {
+    @Test func runtimesAreNotHomebrewServices() {
+        #expect(PortScan.homebrewService(path: "/opt/homebrew/Cellar/node/24.1.0/bin/node") == nil)
+        #expect(PortScan.homebrewService(path: "/opt/homebrew/opt/python@3.13/bin/python3.13") == nil)
+        #expect(PortScan.homebrewService(path: "/opt/homebrew/opt/postgresql@16/bin/postgres") == "postgresql@16")
+        #expect(PortScan.homebrewService(path: "/opt/homebrew/opt/php/sbin/php-fpm") == "php")
+    }
+}
