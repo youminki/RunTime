@@ -197,8 +197,11 @@ public struct ChangelogEntry: Codable, Equatable, Hashable, Sendable {
         var found: [String] = []
         for label in labels {
             // 탭·모달 이름은 경로에 없을 때가 많아 뒤 마디부터 앞으로 거슬러 가며 처음 맞는 마디를 쓴다
-            let hits = label.components(separatedBy: ">").map(squeeze).filter { $0.count >= 2 }.reversed()
-                .lazy.map { Self.match($0, in: paths, squeeze: squeeze) }.first { !$0.isEmpty } ?? []
+            var hits: Set<String> = []
+            for part in label.components(separatedBy: ">").reversed() where hits.isEmpty {
+                let word: String = squeeze(part)
+                if word.count >= 2 { hits = Self.match(word, in: paths, squeeze: squeeze) }
+            }
             // 위 경로가 이미 있으면 아래 경로는 겹치니 뺀다
             for hit in hits.sorted() where !hits.contains(where: { $0 != hit && DesignStatus.covers($0, hit) }) && !found.contains(hit) {
                 found.append(hit)

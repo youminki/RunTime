@@ -3,6 +3,8 @@ import Testing
 @testable import UsageCore
 
 struct UsageStoreTests {
+    /// 자정 직후에 돌려도 몇 분 전 기록이 오늘에 들도록 낮 12시로 둔다.
+    private let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600)
 
     private func event(minutesAgo: Double, tokens: Int, id: String, now: Date) -> UsageEvent {
         UsageEvent(timestamp: now.addingTimeInterval(-minutesAgo * 60),
@@ -14,7 +16,7 @@ struct UsageStoreTests {
 
     @Test func deduplicatesByMessageIdAndRequestId() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         let e = event(minutesAgo: 1, tokens: 500, id: "dup", now: now)
         // 실물 JSONL은 같은 응답을 최대 6줄로 중복 기록한다
         #expect(store.add([e, e, e, e, e, e]) == 1)
@@ -24,7 +26,7 @@ struct UsageStoreTests {
     /// 같은 응답의 앞 줄은 스트리밍 도중 값이라, 뒤 줄의 최종 출력 토큰과 비용으로 고쳐야 한다.
     @Test func laterLineOfSameResponseReplacesPartialTokens() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         func line(output: Int, minutesAgo: Double) -> UsageEvent {
             UsageEvent(timestamp: now.addingTimeInterval(-minutesAgo * 60), model: "claude-sonnet-5",
                        requestId: "req_s", messageId: "msg_s", inputTokens: 100, outputTokens: output,
@@ -43,7 +45,7 @@ struct UsageStoreTests {
 
     @Test func tokensLast60s() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         store.add([
             event(minutesAgo: 0.5, tokens: 100, id: "a", now: now),
             event(minutesAgo: 0.9, tokens: 200, id: "b", now: now),
@@ -80,7 +82,7 @@ struct UsageStoreTests {
 
     @Test func weeklyTokensAndModelShares() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         var opus = event(minutesAgo: 60, tokens: 300, id: "o", now: now)
         opus = UsageEvent(timestamp: opus.timestamp, model: "claude-opus-4-8",
                           requestId: opus.requestId, messageId: opus.messageId,
@@ -98,7 +100,7 @@ struct UsageStoreTests {
 
     @Test func weeklyWindowWithCustomStart() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         store.add([
             event(minutesAgo: 30, tokens: 100, id: "in", now: now),
             event(minutesAgo: 90, tokens: 200, id: "out", now: now),
@@ -109,7 +111,7 @@ struct UsageStoreTests {
 
     @Test func sparklineBuckets() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         store.add([
             event(minutesAgo: 0.5, tokens: 10, id: "a", now: now),   // 마지막 버킷
             event(minutesAgo: 5.5, tokens: 20, id: "b", now: now),   // 5분 전 버킷
@@ -149,7 +151,7 @@ struct UsageStoreTests {
 
     @Test func costUsesPricingTable() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         // sonnet 5: input $2/MTok → 1M input = $2
         let e = UsageEvent(timestamp: now.addingTimeInterval(-60), model: "claude-sonnet-5",
                            requestId: "r", messageId: "m",
@@ -169,7 +171,7 @@ struct UsageStoreTests {
 
     @Test func prunesEventsOlderThanRetention() {
         let store = UsageStore(retention: 24 * 60 * 60)
-        let now = Date()
+        let now = noon
         store.add([
             event(minutesAgo: 60, tokens: 100, id: "keep", now: now),
             event(minutesAgo: 2 * 24 * 60, tokens: 999, id: "drop", now: now),
@@ -226,7 +228,7 @@ struct UsageStoreTests {
 
     @Test func latestClientVersionComesFromNewestEvent() {
         let store = UsageStore()
-        let now = Date()
+        let now = noon
         func versioned(_ minutesAgo: Double, _ id: String, _ version: String?) -> UsageEvent {
             UsageEvent(timestamp: now.addingTimeInterval(-minutesAgo * 60), model: "claude-sonnet-5",
                        requestId: "req_\(id)", messageId: "msg_\(id)", inputTokens: 1, outputTokens: 0,
