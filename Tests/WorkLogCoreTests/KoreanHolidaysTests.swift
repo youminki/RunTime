@@ -18,3 +18,14 @@ import Testing
         for key in KoreanHolidays.dated.keys { #expect(WorkDay.date(key) != nil, "\(key)") }
     }
 }
+
+@Suite struct NewHolidayTests {
+    @Test func labourAndConstitutionDaySince2026() {
+        #expect(KoreanHolidays.name(on: "2025-07-17") == nil)
+        #expect(KoreanHolidays.name(on: "2026-07-17") == "제헌절")
+        #expect(KoreanHolidays.name(on: "2027-05-03") == "대체 공휴일")
+        #expect(KoreanHolidays.name(on: "2027-02-05") == nil)
+        #expect(KoreanHolidays.name(on: "2027-02-07") == "설날")
+        #expect(KoreanHolidays.name(on: "2027-02-09") == "대체 공휴일")
+    }
+}

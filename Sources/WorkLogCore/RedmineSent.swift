@@ -67,11 +67,17 @@ public struct RedmineSent: Codable, Equatable, Identifiable {
     }
 
     /// 보낸 댓글로 보이는 기록을 고른다: 보낸 뒤에 생겼고 글이 같은 것 가운데 가장 이른 것.
-    public func matchJournal(_ journals: [RedmineAPI.Journal]) -> RedmineAPI.Journal? {
-        let target = RedmineNote.plain(note)
+    /// `ignoringScreens`면 끝에 붙은 화면 단락을 빼고 견준다 (다시 올리면 그림 이름이 달라질 수 있다).
+    public func matchJournal(_ journals: [RedmineAPI.Journal], ignoringScreens: Bool = false) -> RedmineAPI.Journal? {
+        func body(_ text: String) -> String {
+            let plain = RedmineNote.plain(text)
+            guard ignoringScreens, let head = plain.range(of: MRScreens.heading, options: .backwards) else { return plain }
+            return plain[..<head.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let target = body(note)
         guard !target.isEmpty else { return nil }
         return journals
-            .filter { $0.createdOn >= sentAt.addingTimeInterval(-120) && RedmineNote.plain($0.notes) == target }
+            .filter { $0.createdOn >= sentAt.addingTimeInterval(-120) && body($0.notes) == target }
             .min { $0.createdOn < $1.createdOn }
     }
 }

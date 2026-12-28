@@ -1043,7 +1043,7 @@ final class RedmineStore: ObservableObject {
         fetch(request) { [weak self] data, status, failure in
             guard let self else { return }
             guard status == 201, let data, let made = try? Redmine.issue(data) else {
-                return done(Self.message(status: status, error: failure, data: data))
+                return done(Self.message(status: status, error: failure, data: data) + Self.maybeSaved(failure))
             }
             // 범위·거르기에 맞는지 알 수 없어 끼워 넣지 않고 다시 받는다
             self.load()
@@ -1077,8 +1077,12 @@ final class RedmineStore: ObservableObject {
             guard let self else { return }
             if (200..<300).contains(status), let body, let journals = try? RedmineAPI.parseJournals(body),
                probe.matchJournal(journals) != nil {
-                self.flash = "같은 댓글이 이미 올라가 있어 다시 올리지 않았습니다"
                 self.loadDetail(id)
+                guard files.isEmpty else {
+                    self.flash = "같은 댓글이 이미 있어 올리지 않았습니다. 파일이 빠졌으면 글을 지우고 파일만 올리세요"
+                    return finish(false)
+                }
+                self.flash = "같은 댓글이 이미 올라가 있어 다시 올리지 않았습니다"
                 return finish(true)
             }
             self.postComment(id, text: text, files: files, isPrivate: isPrivate, base: base, key: key, finish: finish)
@@ -1203,7 +1207,7 @@ final class RedmineStore: ObservableObject {
         }
         fetch(request) { [weak self] data, status, failure in
             guard let self else { return }
-            guard (200..<300).contains(status) else { return done(Self.message(status: status, error: failure, data: data)) }
+            guard (200..<300).contains(status) else { return done(Self.message(status: status, error: failure, data: data) + Self.maybeSaved(failure)) }
             self.reflected([id])
             done(nil)
         }
@@ -1424,6 +1428,14 @@ final class RedmineStore: ObservableObject {
                                    file: file, line: line, function: function)
         }
         return reason(status: status, error: error, data: data)
+    }
+
+    /// 보낸 뒤 응답 없이 끊기면 레드마인에는 저장됐을 수 있다. 다시 눌러 두 번 만들지 않게 알린다.
+    static func maybeSaved(_ error: Error?) -> String {
+        switch (error as? URLError)?.code {
+        case .timedOut, .networkConnectionLost: return ". 저장됐을 수 있으니 레드마인에서 확인한 뒤 다시 누르세요"
+        default: return ""
+        }
     }
 
     /// 받은 응답을 못 읽었거나(2xx) 요청이 틀렸을 때(400), 망이 아닌 까닭으로 보내지 못했을 때.

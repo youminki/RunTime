@@ -780,9 +780,11 @@ final class WorkLogSync: ObservableObject {
         let missing = ids.filter { store.log.issue($0) == nil && !requestedInfo.contains($0) }
         guard !missing.isEmpty else { return }
         requestedInfo.formUnion(missing)
+        let started = serverGeneration
         // 망 오류로 못 받았으면 다음에 다시 묻는다 (남겨 두면 그 카드가 앱을 다시 켤 때까지 "받는 중"에 멈춘다)
         fetchBook(assigned: false, extra: missing) { [weak self] in
-            guard let self else { return }
+            // 받는 사이 연결을 바꿨으면 결과를 버렸다. 없는 번호로 보지 않는다
+            guard let self, self.serverGeneration == started else { return }
             if self.issuesError != nil { self.requestedInfo.subtract(missing) } else {
                 // 응답에 없으면 없는 번호이거나 볼 권한이 없다
                 self.unknownIssues.formUnion(missing.filter { self.store.log.issue($0) == nil })
@@ -1069,10 +1071,11 @@ final class WorkLogSync: ObservableObject {
         guard let project, !requestedMembers.contains(project),
               let base = RedmineAPI.baseURL(settings.effectiveRedmineURL), let key = settings.redmineKey else { return }
         requestedMembers.insert(project)
+        let started = serverGeneration
         URLSession.shared.dataTask(with: RedmineAPI.membersRequest(base: base, key: key, project: project)) { [weak self] data, response, _ in
             let list = (try? Self.check(response)) != nil ? (try? RedmineAPI.parseMembers(data ?? Data())) : nil
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.serverGeneration == started else { return }
                 if let list { self.members[project] = list } else { self.requestedMembers.remove(project) }
             }
         }.resume()
@@ -1289,6 +1292,9 @@ final class WorkLogSync: ObservableObject {
         serverGeneration += 1
         loadingIssues = false
         members = [:]
+        requestedMembers = []
+        requestedInfo = []
+        unknownIssues = []
         checkedNotes = [:]
         postedHints = [:]
         clearBlockedTransitions()
@@ -1336,7 +1342,7 @@ final class WorkLogSync: ObservableObject {
            let journals = try? RedmineAPI.parseJournals(data),
            RedmineSent(issue: update.issue, sentAt: Date().addingTimeInterval(-1800), entryIDs: [],
                        note: html ? RedmineNote.html(update.note) : update.note, before: .init(), after: .init())
-               .matchJournal(journals) != nil {
+               .matchJournal(journals, ignoringScreens: true) != nil {
             noteless = true
             result.failures.append("#\(update.issue) 같은 댓글이 이미 올라가 있어 댓글은 빼고 보냄")
         }
@@ -1481,7 +1487,7 @@ final class WorkLogSync: ObservableObject {
             if !section.isEmpty { sections.append(section) }
         }
         // MR이 여럿이면 머리는 한 번만 둔다
-        let head = html ? "<p>[수정 전·후 화면]</p>" : "[수정 전·후 화면]"
+        let head = html ? "<p>\(MRScreens.heading)</p>" : MRScreens.heading
         result.section = sections.enumerated().map { index, section in
             index == 0 ? section : section.replacingOccurrences(of: head + (html ? "\n" : "\n\n"), with: "")
         }.joined(separator: html ? "\n" : "\n\n")

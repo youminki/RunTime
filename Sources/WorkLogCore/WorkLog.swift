@@ -78,6 +78,8 @@ public struct WorkEntry: Codable, Equatable, Identifiable {
     public var autoNote: String?
     /// MR에서 온 줄의 MR 설명 원문. 일감 제목을 나중에 받으면 댓글을 다시 나눌 수 있게 둔다.
     public var mrBody: String?
+    /// MR에서 온 줄의 원래 브랜치 출처. 머지한 브랜치의 어제 줄을 이어 쓰지 않게 견준다.
+    public var branchSource: String?
     /// 레드마인에 남길 작업 시간(시간). 비우면 남기지 않는다.
     public var hours: Double?
     /// 작업 시간을 레드마인에 남겼는지. 댓글을 다시 보내도 시간은 두 번 남기지 않는다.
@@ -86,8 +88,9 @@ public struct WorkEntry: Codable, Equatable, Identifiable {
     public init(id: UUID = UUID(), day: String, project: String, title: String, status: WorkStatus = .done,
                 issue: Int? = nil, note: String = "", postedAt: Date? = nil, updatedAt: Date = Date(),
                 source: String? = nil, autoNote: String? = nil, hours: Double? = nil, timeLogged: Bool = false,
-                mrBody: String? = nil) {
+                mrBody: String? = nil, branchSource: String? = nil) {
         self.mrBody = mrBody
+        self.branchSource = branchSource
         self.id = id
         self.day = day
         self.project = project
@@ -129,6 +132,7 @@ public struct WorkEntry: Codable, Equatable, Identifiable {
         source = try c.decodeIfPresent(String.self, forKey: .source)
         autoNote = try c.decodeIfPresent(String.self, forKey: .autoNote)
         mrBody = try c.decodeIfPresent(String.self, forKey: .mrBody)
+        branchSource = try c.decodeIfPresent(String.self, forKey: .branchSource)
         hours = try c.decodeIfPresent(Double.self, forKey: .hours)
         timeLogged = try c.decodeIfPresent(Bool.self, forKey: .timeLogged) ?? false
     }
@@ -334,7 +338,7 @@ public struct WorkLog: Codable, Equatable {
         let existing = Set(today.map { $0.project + "\u{1F}" + $0.title })
         // 오늘 가져오기가 같은 브랜치 줄을 이미 만들었으면(제목은 오늘 첫 커밋이라 다르다) 그 줄을 다시 옮기지 않는다.
         // 오늘 지운 줄도 되살리지 않는다
-        let sources = Set(today.compactMap(\.source))
+        let sources = Set(today.compactMap(\.source) + today.compactMap(\.branchSource))
         return entries(on: source).filter {
             // 예전 고정 업무 기능이 넣은 줄(recurring:)은 옮기지 않는다
             !$0.status.isFinished && $0.source?.hasPrefix("recurring:") != true

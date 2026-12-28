@@ -100,9 +100,11 @@ final class WorkLogPage: ObservableObject {
     private lazy var dayChange: NSObjectProtocol = NotificationCenter.default.addObserver(
         forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
         guard let self else { return }
-        let yesterday = WorkDay.adding(-1, to: WorkDay.today())
-        if self.day == yesterday { self.resetToToday() }
+        // 며칠 잠들었다 깨면 알림은 한 번만 온다. 어제가 아니라 마지막으로 본 오늘과 견준다
+        if self.day == self.lastToday { self.resetToToday() }
+        self.lastToday = WorkDay.today()
     }
+    private var lastToday = WorkDay.today()
     /// 왼쪽 달력에 보이는 달의 1일. 달력 화살표로는 고른 날을 두고 달력만 넘긴다.
     @Published var calendarMonth = WorkDay.month(of: WorkDay.today()).lowerBound
     @Published var search = ""
@@ -279,6 +281,7 @@ final class WorkLogPage: ObservableObject {
     func resetToToday() {
         _ = dayChange
         day = WorkDay.today()
+        lastToday = day
         dayReport = Self.defaultReport(for: day)
         editing = nil
         statusPicking = nil

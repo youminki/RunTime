@@ -120,6 +120,15 @@ import Testing
 }
 
 @Suite struct CarryOverTests {
+    @Test func carryOverSkipsBranchMergedToday() {
+        let source = "branch:a/b:feat/x"
+        let log = WorkLog(projects: ["a"], entries: [
+            WorkEntry(day: "2026-10-26", project: "a", title: "로그인 마크업", status: .inProgress, source: source),
+            WorkEntry(day: "2026-10-27", project: "a", title: "로그인", status: .done, source: "mr:a/b!1", branchSource: source),
+        ])
+        #expect(log.carryCandidates(from: "2026-10-26", to: "2026-10-27").isEmpty)
+    }
+
     @Test func carryOverSkipsBranchLineAlreadyCapturedToday() {
         let source = "branch:a/b:feat/x"
         var log = WorkLog(projects: ["a"], entries: [

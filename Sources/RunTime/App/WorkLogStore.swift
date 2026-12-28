@@ -60,6 +60,9 @@ final class WorkLogStore: ObservableObject {
     // MARK: 읽고 쓰기
 
     func reload() {
+        // 읽기 전 시각을 적는다. 읽는 사이 바깥에서 또 쓰면 시각이 달라 다시 읽거나 합친다
+        let stamp = modificationDate()
+        defer { lastWritten = stamp }
         do {
             log = try WorkLogFile.load(url)
             base = log
@@ -70,7 +73,6 @@ final class WorkLogStore: ObservableObject {
             // 어느 칸에서 막혔는지가 오류에 담긴다 (앱이 쓴 꼴을 앱이 못 읽으면 고칠 일이다)
             ProblemReporter.screen("업무 일지", "일지 파일을 읽지 못함", detail: "파일: \(url.path)\n오류: \(error)")
         }
-        lastWritten = modificationDate()
     }
 
     /// 바로 쓰지 않고 잠깐 모아 쓴다. 제목을 한 글자씩 칠 때마다 파일을 쓰지 않게.
@@ -236,6 +238,7 @@ final class WorkLogStore: ObservableObject {
         let name = new.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, name != old else { return }
         change { log in
+            let merging = log.projects.contains(name)
             if let index = log.projects.firstIndex(of: old) {
                 if log.projects.contains(name) { log.projects.remove(at: index) } else { log.projects[index] = name }
             }
@@ -244,8 +247,9 @@ final class WorkLogStore: ObservableObject {
             }
             // 다음에 GitLab에서 가져올 때도 새 이름으로 넣는다
             for (group, alias) in log.aliases where alias == old { log.aliases[group] = name }
-            if log.hiddenProjects.remove(old) != nil { log.hiddenProjects.insert(name) }
-            if let period = log.projectPeriods.removeValue(forKey: old) { log.projectPeriods[name] = period }
+            // 이미 있는 프로젝트에 합치면 그 프로젝트의 숨김과 기간을 그대로 둔다
+            if log.hiddenProjects.remove(old) != nil, !merging { log.hiddenProjects.insert(name) }
+            if let period = log.projectPeriods.removeValue(forKey: old), !merging { log.projectPeriods[name] = period }
             // 레드마인 일감을 옛 이름 아래에 적어 옛 프로젝트를 되살리지 않게
             for (redmine, report) in log.redmineProjects where report == old { log.redmineProjects[redmine] = name }
         }

@@ -309,11 +309,17 @@ struct WorkLogPreview: View {
         return HStack(spacing: 8) {
             Button {
                 let day = page.day, source = generatedProgress
+                let edited = page.progressEdits[day]?.text
                 page.polishingDay = day
                 ReportPolisher.polish(source) { result in
                     page.polishingDay = nil
                     switch result {
-                    case .success(let text): page.progressEdits[day] = (text, source, text)
+                    case .success(let text):
+                        // 다듬는 사이 손으로 고친 글을 덮지 않는다
+                        guard page.progressEdits[day]?.text == edited else {
+                            return page.flash("그사이 고친 글이 있어 다듬은 글을 넣지 않았습니다")
+                        }
+                        page.progressEdits[day] = (text, source, text)
                     case .failure(let error): page.flash(error.localizedDescription)
                     }
                 }

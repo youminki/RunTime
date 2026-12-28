@@ -315,6 +315,7 @@ public enum WorkCapture {
                 var entry = log.entries[index]
                 let untouched = entry.autoNote != nil && entry.note == entry.autoNote
                 entry.source = mr.source
+                entry.branchSource = branchSource
                 entry.status = .done
                 if untouched {
                     entry.title = title
@@ -325,11 +326,13 @@ public enum WorkCapture {
                 if entry.issue == nil { entry.issue = issue }
                 entry.updatedAt = now
                 log.entries[index] = entry
+                // tidyMRNotes는 보낸 줄을 나누지 않는다
+                if entry.postedAt != nil { addSiblings(of: entry, raw: raw, in: &log, now: now) }
             } else {
                 let project = projectName(for: mr.path, in: &log)
                 log.register(project: project)
                 log.entries.append(WorkEntry(day: day, project: project, title: title, status: .done, issue: issue,
-                                             note: raw, updatedAt: now, source: mr.source, mrBody: raw))
+                                             note: raw, updatedAt: now, source: mr.source, mrBody: raw, branchSource: branchSource))
             }
             known.insert(mr.source)
             changed += 1
@@ -439,20 +442,31 @@ public enum WorkCapture {
                 if entry.issue == nil { log.entries[index].issue = issueNumber(in: [mr.title, raw], branch: mr.sourceBranch, branchBeforeRest: true) }
                 log.entries[index].updatedAt = now
             } else if source == mr.source {
-                let listed = listedTitles(raw)
-                for other in RedmineComment.allIssueRefs([raw]) where other != entry.issue {
-                    let siblingSource = source + "#\(other)"
-                    guard !log.entries.contains(where: { $0.source == siblingSource }),
-                          !log.dismissed.contains(entry.day + "|" + siblingSource) else { continue }
-                    log.entries.append(WorkEntry(day: entry.day, project: entry.project,
-                                                 title: log.issue(other)?.reportTitle ?? listed[other] ?? "#\(other)",
-                                                 status: entry.status, issue: other, note: "", updatedAt: now,
-                                                 source: siblingSource, mrBody: raw))
-                }
+                addSiblings(of: entry, raw: raw, in: &log, now: now)
             }
             changed += 1
         }
         return changed
+    }
+
+    /// MR이 다룬 다른 일감마다 줄을 하나씩 더하고 더한 수를 돌려준다.
+    /// 그날 같은 일감 줄이 이미 있어도 MR마다 줄을 둔다 (한 일감을 여러 MR로 하는 날). 보낼 때 일감별로 한 댓글로 모인다.
+    @discardableResult
+    private static func addSiblings(of entry: WorkEntry, raw: String, in log: inout WorkLog, now: Date) -> Int {
+        guard let source = entry.source else { return 0 }
+        let listed = listedTitles(raw)
+        var added = 0
+        for other in RedmineComment.allIssueRefs([raw]) where other != entry.issue {
+            let siblingSource = source + "#\(other)"
+            guard !log.entries.contains(where: { $0.source == siblingSource }),
+                  !log.dismissed.contains(entry.day + "|" + siblingSource) else { continue }
+            log.entries.append(WorkEntry(day: entry.day, project: entry.project,
+                                         title: log.issue(other)?.reportTitle ?? listed[other] ?? "#\(other)",
+                                         status: entry.status, issue: other, note: "", updatedAt: now,
+                                         source: siblingSource, mrBody: raw))
+            added += 1
+        }
+        return added
     }
 
     /// 아직 보내지 않은 MR 줄을 레드마인 댓글 꼴로 다듬는다.
@@ -468,19 +482,8 @@ public enum WorkCapture {
             log.entries[index].mrBody = log.entries[index].note
         }
         for entry in log.entries where isMR(entry) && entry.postedAt == nil && entry.issue != nil && !(entry.source ?? "").contains("#") {
-            guard let raw = entry.mrBody, let source = entry.source else { continue }
-            let listed = listedTitles(raw)
-            // 그날 같은 일감 줄이 이미 있어도 MR마다 줄을 둔다 (한 일감을 여러 MR로 하는 날). 보낼 때 일감별로 한 댓글로 모인다
-            for other in RedmineComment.allIssueRefs([raw]) where other != entry.issue {
-                let siblingSource = source + "#\(other)"
-                guard !log.entries.contains(where: { $0.source == siblingSource }),
-                      !log.dismissed.contains(entry.day + "|" + siblingSource) else { continue }
-                log.entries.append(WorkEntry(day: entry.day, project: entry.project,
-                                             title: log.issue(other)?.reportTitle ?? listed[other] ?? "#\(other)",
-                                             status: entry.status, issue: other, note: "", updatedAt: now, source: siblingSource,
-                                             mrBody: raw))
-                changed += 1
-            }
+            guard let raw = entry.mrBody else { continue }
+            changed += addSiblings(of: entry, raw: raw, in: &log, now: now)
         }
         for index in log.entries.indices where isMR(log.entries[index]) && log.entries[index].postedAt == nil {
             let entry = log.entries[index]

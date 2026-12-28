@@ -4,6 +4,8 @@ import Foundation
 /// AI 검증 댓글은 항목마다 `**1. 제목** (...): 확인됨` 다음에 `| 수정 전 | 수정 후 |` 표로 그림을 둔다.
 /// 손으로 쓴 MR은 `![수정 전](/uploads/...)`처럼 그림 이름이나 바로 위 줄에 수정 전·후를 적는다.
 public enum MRScreens {
+    /// 댓글 끝에 붙는 화면 단락의 머리.
+    public static let heading = "[수정 전·후 화면]"
 
     public struct Screen: Equatable, Codable {
         public var title: String?
@@ -402,7 +404,7 @@ public enum MRScreens {
             }
         }
         guard !blocks.isEmpty else { return "" }
-        let head = html ? "<p>[수정 전·후 화면]</p>" : "[수정 전·후 화면]"
+        let head = html ? "<p>\(heading)</p>" : heading
         return ([head] + blocks).joined(separator: html ? "\n" : "\n\n")
     }
 

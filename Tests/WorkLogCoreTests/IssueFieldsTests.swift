@@ -187,6 +187,13 @@ private let company = [
         #expect(record.matchJournal(journals)?.id == 3)
     }
 
+    @Test func findsTheJournalWhoseScreensWereRenamed() {
+        let journal = RedmineAPI.Journal(id: 4, notes: "<p>[작업 내용]<br />\n- a</p><p>\(MRScreens.heading)</p><p>before-2.png</p>",
+                                         createdOn: Date(timeIntervalSince1970: 1001))
+        #expect(record.matchJournal([journal]) == nil)
+        #expect(record.matchJournal([journal], ignoringScreens: true)?.id == 4)
+    }
+
     @Test func readsJournalsAndRequests() throws {
         let data = Data(#"{"issue":{"id":7,"subject":"s","journals":[{"id":83741,"notes":"<p>x</p>","created_on":"2026-10-20T02:58:57Z"}]}}"#.utf8)
         #expect(try RedmineAPI.parseJournals(data).map(\.id) == [83741])
