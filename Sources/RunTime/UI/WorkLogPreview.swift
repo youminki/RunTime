@@ -612,13 +612,13 @@ struct WorkLogPreview: View {
             SlimScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(updates.enumerated()), id: \.element.issue) { index, update in
-                        if index > 0 { Rectangle().fill(WL.border.opacity(0.7)).frame(height: 0.5) }
+                        if index > 0 { Hairline(color: WL.border.opacity(0.7)) }
                         confirmRow(update, lowering: isLowering(update))
                     }
                 }
             }
-            // 시트는 내용 높이로 열려 스크롤 칸이 0으로 접히므로, 일감 수만큼(한 줄 약 52) 높이를 잡아 둔다
-            .frame(minHeight: min(CGFloat(updates.count) * 52, 320), maxHeight: 340)
+            // 시트는 내용 높이로 열려 스크롤 칸이 0으로 접히므로, 일감 수만큼(제목이 두 줄이면 약 70) 높이를 잡아 둔다
+            .frame(minHeight: min(CGFloat(updates.count) * 70, 392), maxHeight: 400)
             .wlSurface()
             HStack(spacing: 8) {
                 Spacer()
@@ -636,7 +636,7 @@ struct WorkLogPreview: View {
             }
         }
         .padding(24)
-        .frame(width: 480)
+        .frame(width: 560)
         .background(WL.canvas)
     }
 
@@ -650,10 +650,13 @@ struct WorkLogPreview: View {
             let shots = page.redmineNoScreens.contains(update.issue) ? 0 : screenPlan(update).count
             if shots > 0 { parts.append("화면 \(shots)장") }
         }
+        if update.heldOpen, update.needsNote, page.issueEdits[update.issue]?.doneRatio == nil {
+            parts.append("진행중인 줄이 있어 완료로 올리지 않음")
+        }
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 IssueLabel(issue: update.issue)
-                Text(current?.reportTitle ?? "").font(WL.meta).lineLimit(1).truncationMode(.middle)
+                Text(current?.reportTitle ?? "").font(WL.meta).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Text(ratioText(update, current: current?.doneRatio))
                     .font(WL.number)
@@ -775,6 +778,9 @@ struct WorkLogPreview: View {
             }
             if let ratio = update.doneRatio {
                 RatioBar(current: current?.doneRatio, next: ratio)
+            }
+            if update.heldOpen, update.needsNote, !picked {
+                Text("진행중인 줄이 있어 완료로 올리지 않습니다").font(WL.caption).foregroundStyle(WL.muted)
             }
         }
     }

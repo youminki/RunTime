@@ -100,6 +100,10 @@ public enum WorkReport {
         for project in log.orderedProjects(of: entries) {
             // 막 지운 빈 줄은 일감 이름으로 바뀌어 보고서에 나오지 않게 먼저 뺀다
             let rows = entries.filter { $0.project == project && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
+            var statuses: [Int: WorkStatus] = [:]
+            for issue in Set(rows.compactMap(\.issue)) {
+                statuses[issue] = issueStatus(issue, rows.filter { $0.issue == issue }, in: log)
+            }
             var qa: [Int: WorkStatus] = [:]
             var stabilization: [Int: WorkStatus] = [:]
             var issueIndex: [Int: Int] = [:]
@@ -110,18 +114,16 @@ public enum WorkReport {
                     continue
                 }
                 if info.isQA {
-                    qa[issue] = best(qa[issue], entry.status)
+                    qa[issue] = statuses[issue]
                     continue
                 }
                 if info.isStabilization {
-                    stabilization[issue] = best(stabilization[issue], entry.status)
+                    stabilization[issue] = statuses[issue]
                     continue
                 }
-                if let index = issueIndex[issue] {
-                    lines[index].status = best(lines[index].status, entry.status)
-                    continue
-                }
+                if issueIndex[issue] != nil { continue }
                 var line = entry
+                line.status = statuses[issue] ?? entry.status
                 line.title = info.reportTitle
                 issueIndex[issue] = lines.count
                 lines.append(line)
@@ -228,6 +230,53 @@ public enum WorkReport {
             if let ratio = update.doneRatio { ratios[update.issue] = ratio }
         }
         return ratios
+    }
+
+    /// 그날 그 일감의 모든 줄. 이미 보냈거나 다른 프로젝트에 적었거나 같은 제목으로 합쳐져 `rows`에 없는 줄도 일지에서 찾는다.
+    private static func sameDay(_ issue: Int, _ day: String?, _ rows: [WorkEntry], in log: WorkLog?) -> [WorkEntry] {
+        (rows + (log?.entries ?? [])).filter {
+            $0.issue == issue && $0.day == day && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    /// 한 일감 줄들의 상태: 가장 많이 한 것. 가장 늦은 날에 진행중인 줄이 있으면 레드마인에 보내는 값처럼 완료로 적지 않는다.
+    private static func issueStatus(_ issue: Int, _ rows: [WorkEntry], in log: WorkLog) -> WorkStatus? {
+        if rows.allSatisfy({ $0.status == .ongoing }) { return .ongoing }
+        let today = sameDay(issue, rows.map(\.day).max(), rows, in: log)
+        guard today.contains(where: { $0.status == .inProgress }) else { return rows.reduce(nil) { best($0, $1.status) } }
+        return (rows + today).filter { !$0.status.isFinished }.reduce(nil) { best($0, $1.status) }
+    }
+
+    /// 제목이 똑같은 줄들을 가려 볼 짧은 글: 댓글의 첫 항목, 그것도 같거나 없으면 MR 번호. 제목이 하나뿐인 줄은 넣지 않는다.
+    public static func distinctions(_ entries: [WorkEntry]) -> [UUID: String] {
+        var result: [UUID: String] = [:]
+        for rows in Dictionary(grouping: entries, by: { $0.project + "\u{1F}" + normalized($0.title) }).values where rows.count > 1 {
+            let hints = rows.map { firstItem($0.note) }
+            let marks = rows.map { mrMark($0.source, repo: false) }, fullMarks = rows.map { mrMark($0.source, repo: true) }
+            for (index, row) in rows.enumerated() {
+                if let hint = hints[index], normalized(hint) != normalized(row.title), hints.filter({ $0 == hint }).count == 1 {
+                    result[row.id] = hint
+                } else if let mark = marks[index], marks.filter({ $0 == mark }).count == 1 {
+                    result[row.id] = mark
+                } else if let mark = fullMarks[index], fullMarks.filter({ $0 == mark }).count == 1 {
+                    result[row.id] = mark
+                }
+            }
+        }
+        return result
+    }
+
+    /// `mr:group/web!82#10` → `!82`, 저장소까지면 `web!82`.
+    private static func mrMark(_ source: String?, repo: Bool) -> String? {
+        guard let source, source.hasPrefix("mr:"), let mark = source.firstIndex(of: "!") else { return nil }
+        let number = String(source[mark...].prefix { $0 != "#" })
+        return repo ? (source.dropFirst(3).prefix { $0 != "!" }.split(separator: "/").last.map(String.init) ?? "") + number : number
+    }
+
+    private static func firstItem(_ note: String) -> String? {
+        note.components(separatedBy: .newlines).lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// 둘 가운데 더 나아간 상태. 상시는 상시끼리만 남는다.
@@ -617,6 +666,8 @@ public enum WorkReport {
         public var days: [String] = []
         /// 마지막 날 줄이 몇 %인지 정하지 않은 진행중이다. 설정의 진행중 진척률을 얹을 수 있다 (상시 업무는 아니다).
         public var inProgress = false
+        /// 마지막 날 끝난 줄이 있지만 진행중인 줄도 있어 완료로 올리지 않는다.
+        public var heldOpen = false
 
         /// 진행중 일감에 설정한 기본 진척률을 얹는다. 직접 고른 진척률은 이 뒤에 얹는다.
         public func withInProgressRatio(_ ratio: Int?) -> RedmineUpdate {
@@ -638,7 +689,8 @@ public enum WorkReport {
         public let entryIDs: [UUID]
     }
 
-    /// 일감 번호별로 모은다. 같은 일감에 여러 줄이 있으면 [작업 내용]에 모두 적고 진척률은 가장 늦은 줄을 쓴다.
+    /// 일감 번호별로 모은다. 같은 일감에 여러 줄이 있으면 [작업 내용]에 모두 적고 진척률은 가장 늦은 날의 것을 쓴다.
+    /// 그날 진행중인 줄이 하나라도 있으면 끝난 줄이 있어도 완료로 올리지 않는다.
     /// `log`를 주면 MR에서 온 댓글을 레드마인 꼴로 다듬는다 (리뷰어용 섹션·일감 번호를 빼고, 따로 줄이 있는 일감 줄은 그쪽으로).
     public static func redmineUpdates(_ entries: [WorkEntry], log: WorkLog? = nil) -> [RedmineUpdate] {
         var order: [Int] = []
@@ -653,19 +705,23 @@ public enum WorkReport {
         return order.map { issue in
             let items = grouped[issue] ?? []
             let lastDay = items.last?.day
-            let ratio = items.filter { $0.day == lastDay }.compactMap(\.status.doneRatio).max()
+            let lastRows = items.filter { $0.day == lastDay }
+            let dayRows = sameDay(issue, lastDay, lastRows, in: log)
+            let open = dayRows.contains { $0.status == .inProgress }
+            let ratio = (open ? dayRows.filter { !$0.status.isFinished } : lastRows).compactMap(\.status.doneRatio).max()
             let timed = items.filter(\.needsTime)
             let timeEntries = Dictionary(grouping: timed, by: \.day).sorted { $0.key < $1.key }.map { day, rows in
                 TimeEntry(day: day, hours: rows.compactMap(\.hours).reduce(0, +), entryIDs: rows.map(\.id))
             }
             // 댓글은 보내야 할 줄만으로 만든다 (시간만 남은 줄의 내용을 또 올리지 않게)
             let noteItems = items.filter(\.needsRedmine)
-            let inProgress = ratio == nil && items.contains { $0.day == lastDay && $0.status == .inProgress }
+            let inProgress = ratio == nil && open && lastRows.contains { $0.status != .ongoing }
             // 앱이 이미 올린 댓글에 있던 줄은 다시 싣지 않는다 (상태만 바꾼 줄, 다음 날로 이어 쓴 줄)
             let posted = log.map { postedLines(issue: issue, in: $0) } ?? []
             return RedmineUpdate(issue: issue, doneRatio: ratio, note: comment(noteItems.isEmpty ? items : noteItems, posted: posted),
                                  entryIDs: items.map(\.id), needsNote: !noteItems.isEmpty, timeEntries: timeEntries,
-                                 days: Array(Set(items.map(\.day))).sorted(), inProgress: inProgress)
+                                 days: Array(Set(items.map(\.day))).sorted(), inProgress: inProgress,
+                                 heldOpen: open && lastRows.contains { $0.status.isFinished })
         }
     }
 

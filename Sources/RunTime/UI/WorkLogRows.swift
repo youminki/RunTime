@@ -11,6 +11,8 @@ struct EntryRow: View {
     var reservesIssue = true
     /// 경로 묶음 안이면 가장 가까운 묶음의 경로. 글 칸에는 그 아래 이름만 두고, 고친 이름 앞에 경로를 다시 붙여 저장한다.
     var path: String? = nil
+    /// 제목이 똑같은 줄이 여럿일 때 제목 뒤에 옅게 붙이는 글.
+    var distinction: String? = nil
     @StateObject private var hover = HoverFlag()
     @StateObject private var drop = HoverFlag()
     @FocusState private var editing: Bool
@@ -55,7 +57,8 @@ struct EntryRow: View {
                     // 묶음 밖 줄은 이름을 먼저, 경로를 뒤에 옅게 둬 좁아도 이름이 잘리지 않는다 (전체는 말풍선에)
                     let shown = WorkLogFormat.relative(store.entry(entry.id)?.title ?? entry.title, to: path)
                     // 글 칸 글자를 감추면 비어 있을 때의 자리표시자도 함께 사라져 여기서 대신 쓴다
-                    (shown.isEmpty ? Text("내용").foregroundColor(WL.faint) : WorkLogFormat.titleText(shown))
+                    (shown.isEmpty ? Text("내용").foregroundColor(WL.faint) : WorkLogFormat.titleText(shown)
+                        + Text(distinction.map { "   " + $0 } ?? "").font(.system(size: 12.5)).foregroundColor(WL.quiet))
                         .font(.system(size: 14))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -65,7 +68,7 @@ struct EntryRow: View {
             .padding(.vertical, 6)
             // 빈칸을 두면 글 칸과 너비를 반씩 나눠 제목이 잘려, 글 칸이 남은 너비를 다 쓰게 한다
             .frame(maxWidth: .infinity)
-            .tip(editing ? "" : entry.title)
+            .tip(editing ? "" : [entry.title, distinction].compactMap { $0 }.joined(separator: "\n"))
             IssueSlot(issue: entry.issue, posted: entry.issue == nil ? nil : !entry.needsRedmine, reserve: reservesIssue,
                       showsSource: true, source: entry.source, sourceShown: hover.on)
             StatusText(status: entry.status)
@@ -316,7 +319,7 @@ struct EntryEditor: View {
                         }
                     }
                 }
-                Rectangle().fill(WL.border.opacity(0.7)).frame(height: 0.5)
+                Hairline(color: WL.border.opacity(0.7))
                 HStack(spacing: 6) {
                     Button { store.move(id, by: -1) } label: { Image(systemName: "arrow.up") }
                         .buttonStyle(GhostIconButtonStyle()).tip("위로 옮기기")

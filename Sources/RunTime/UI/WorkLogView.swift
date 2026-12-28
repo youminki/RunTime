@@ -383,8 +383,10 @@ struct WorkLogView: View {
             if !collapsed {
                 VStack(alignment: .leading, spacing: 1) {
                     let reserve = entries.contains { $0.issue != nil }
+                    let distinctions = WorkReport.distinctions(entries)
                     PathGroupedRows(entries: entries, pinned: page.pinnedPaths, folds: PathFolds(page: page, scope: "day|" + project)) { entry, path in
-                        EntryRow(store: store, page: page, entry: entry, reservesIssue: reserve, path: path)
+                        EntryRow(store: store, page: page, entry: entry, reservesIssue: reserve, path: path,
+                                 distinction: distinctions[entry.id])
                     }
                     addField(project)
                 }

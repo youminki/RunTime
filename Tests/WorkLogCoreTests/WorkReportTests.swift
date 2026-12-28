@@ -195,6 +195,66 @@ private let sample = """
         #expect(request.contains("#10 진척률 80%\n[작업 내용]"))
     }
 
+    @Test func unfinishedRowKeepsTheIssueOpen() {
+        func row(_ status: WorkStatus, _ day: String = "2026-10-21") -> WorkEntry {
+            WorkEntry(day: day, project: "A", title: "일", status: status, issue: 1)
+        }
+        func update(_ rows: [WorkEntry]) -> WorkReport.RedmineUpdate { WorkReport.redmineUpdates(rows)[0] }
+        let mixed = update([row(.done), row(.inProgress)])
+        #expect(mixed.doneRatio == nil && mixed.inProgress && mixed.heldOpen)
+        #expect(mixed.withInProgressRatio(50).doneRatio == 50)
+        #expect(update([row(.percent(60)), row(.done), row(.inProgress)]).doneRatio == 60)
+        // 60%까지 했다가 마저 끝낸 날은 완료다
+        #expect(update([row(.percent(60)), row(.done)]).doneRatio == 100)
+        // 상시 줄과 앞날의 진행 중은 완료를 막지 않는다
+        #expect(update([row(.done), row(.ongoing)]).doneRatio == 100)
+        let later = update([row(.inProgress, "2026-10-20"), row(.done)])
+        #expect(later.doneRatio == 100 && !later.heldOpen)
+        // 보고서도 레드마인에 보내는 값과 같은 상태로 적는다
+        var log = WorkLog()
+        log.issues["1"] = IssueInfo(id: 1, subject: "일감", project: "A")
+        #expect(WorkReport.issueLines([row(.done), row(.inProgress)], in: log).map(\.status) == [.inProgress])
+        #expect(WorkReport.issueLines([row(.inProgress, "2026-10-20"), row(.done)], in: log).allSatisfy { $0.status.isFinished })
+    }
+
+    @Test func rowsNotBeingSentStillKeepTheIssueOpen() {
+        func row(_ title: String, _ status: WorkStatus, project: String = "A") -> WorkEntry {
+            WorkEntry(day: "2026-10-21", project: project, title: title, status: status, issue: 1)
+        }
+        var log = WorkLog()
+        log.issues["1"] = IssueInfo(id: 1, subject: "일감", project: "A")
+        // 오전에 보낸 진행중 줄은 보낼 목록에 없다
+        let done = row("나", .done)
+        log.entries = [row("가", .inProgress), done]
+        let update = WorkReport.redmineUpdates([done], log: log)[0]
+        #expect(update.doneRatio == nil && update.heldOpen && update.withInProgressRatio(50).doneRatio == 50)
+        // 제목이 같아 한 줄로 합쳐지거나 다른 프로젝트에 적은 줄도 센다
+        for other in [row("나", .inProgress), row("가", .inProgress, project: "B")] {
+            log.entries = [other, done]
+            let weekly = WorkReport.weekly(log.entries, in: log, week: "2026-10-19"..."2026-10-23", nextWeekPlan: true, byIssue: true)
+            #expect(!weekly.contains("완료") && !weekly.contains("100%") && weekly.contains("[차주 계획]"))
+        }
+        // 상시 줄은 다른 줄이 진행중이어도 상시다
+        let meeting = row("회의", .ongoing)
+        log.entries = [row("가", .inProgress, project: "B"), meeting]
+        #expect(!WorkReport.redmineUpdates([meeting], log: log)[0].inProgress)
+        #expect(WorkReport.issueLines([meeting], in: log).map(\.status) == [.ongoing])
+    }
+
+    @Test func sameTitlesAreToldApart() {
+        func row(_ title: String, note: String = "", source: String? = nil) -> WorkEntry {
+            WorkEntry(day: "2026-10-21", project: "A", title: title, note: note, source: source)
+        }
+        let rows = [row("API 연동", note: "[작업 내용]\n- 태그 칸 수정"), row("API 연동", note: "[작업 내용]\n- 정렬 저장"),
+                    row("API 연동", source: "mr:g/a!82#10"), row("API 연동"), row("회의", note: "- 메모")]
+        let marks = WorkReport.distinctions(rows)
+        #expect(rows.map { marks[$0.id] } == ["태그 칸 수정", "정렬 저장", "!82", nil, nil])
+        let same = [row("QA", note: "- 같은 일", source: "mr:g/a!1"), row("QA", note: "- 같은 일", source: "mr:g/a!2")]
+        #expect(same.map { WorkReport.distinctions(same)[$0.id] } == ["!1", "!2"])
+        let repos = [row("QA", source: "mr:g/web!1"), row("QA", source: "mr:g/api!1")]
+        #expect(repos.map { WorkReport.distinctions(repos)[$0.id] } == ["web!1", "api!1"])
+    }
+
     @Test func entryNeedsRedmineAgainAfterEdit() {
         var entry = WorkEntry(day: "2026-10-20", project: "A", title: "a", issue: 1, updatedAt: Date(timeIntervalSince1970: 10))
         #expect(entry.needsRedmine)
