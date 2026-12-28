@@ -149,6 +149,8 @@ class SnappingManager {
         get { fullScreenGate.isFullScreen }
         set { fullScreenGate = FullScreenSnapGate(isFullScreen: newValue, windowFrame: nil, displayFrames: []) }
     }
+    /// 가장 최근 전체 화면 확인의 번호. 늦게 온 옛 답을 버린다.
+    private var fullScreenCheck = 0
     /// The current mouse gesture started on the fullscreen display.
     private var ignoringGesture = false
     var allowListening: Bool = true
@@ -241,15 +243,29 @@ class SnappingManager {
         checkFullScreen()
     }
     
+    /// 앞 창이 전체 화면인지 다시 본다. 다른 앱의 답은 뒤에서 기다려, 늦게 와도 메인 스레드는 멈추지 않는다.
+    /// 답이 올 때까지는 앞서 안 상태로 두고, 답이 없으면 전체 화면이 아닌 것으로 보고 끌어다 붙이기를 켜 둔다.
     func checkFullScreen() {
-        // 잠에서 깨거나 공간을 바꾼 직후 앞 앱이 바쁘면 기본 AX 대기(몇 초) 동안 메인 스레드가 멈춰, 짧게만 기다린다.
-        // 답이 늦으면 전체 화면이 아닌 것으로 보고 끌어다 붙이기를 켜 둔다
-        AXUIElementSetMessagingTimeout(AXUIElement.systemWide, 0.25)
-        defer { AXUIElementSetMessagingTimeout(AXUIElement.systemWide, 0) }
-        let frontWindow = AccessibilityElement.getFrontWindowElement()
-        let isFullScreen = frontWindow?.isFullScreen == true
-        fullScreenGate = FullScreenSnapGate(isFullScreen: isFullScreen,
-                                            windowFrame: isFullScreen ? frontWindow?.frame : nil,
+        fullScreenCheck += 1
+        let check = fullScreenCheck
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid > 0 else { return applyFullScreen(nil) }
+        guard pid != ProcessInfo.processInfo.processIdentifier else {
+            let window = NSApp.keyWindow ?? NSApp.mainWindow
+            return applyFullScreen(window?.styleMask.contains(.fullScreen) == true ? window?.frame.screenFlipped : nil)
+        }
+        FrontWindowProbe.queue.async { [weak self] in
+            // 기다리는 사이 앱을 또 바꿨으면 묻지 않는다
+            guard DispatchQueue.main.sync(execute: { self?.fullScreenCheck == check }) else { return }
+            let frame = FrontWindowProbe.fullScreenFrame(pid: pid)
+            DispatchQueue.main.async {
+                guard let self, self.fullScreenCheck == check else { return }
+                self.applyFullScreen(frame)
+            }
+        }
+    }
+
+    private func applyFullScreen(_ windowFrame: CGRect?) {
+        fullScreenGate = FullScreenSnapGate(isFullScreen: windowFrame != nil, windowFrame: windowFrame,
                                             displayFrames: NSScreen.screens.map { $0.frame.screenFlipped })
         toggleListening()
     }
@@ -391,10 +407,7 @@ class SnappingManager {
                 return id > 0 ? CGWindowID(exactly: id) : nil
             }
             if !Defaults.obtainWindowOnClick.userDisabled {
-                windowElement = AccessibilityElement.getWindowElementUnderCursor(at: initialCursorLocation, eventWindowID: initialEventWindowID)
-                windowId = windowElement?.getWindowId()
-                initialWindowRect = windowElement?.frame
-                initialWindowServerRect = windowId.flatMap { WindowUtil.getWindowFrame(id: $0) }
+                findDraggedWindow()
             }
             traceNativeInput(event, phase: "down")
         case .leftMouseUp:
@@ -457,13 +470,8 @@ class SnappingManager {
                         return
                     }
                 }
-                if windowElement == nil {
-                    windowElement = AccessibilityElement.getWindowElementUnderCursor(at: initialCursorLocation, eventWindowID: initialEventWindowID)
-                }
-                windowId = windowElement?.getWindowId()
-                initialWindowRect = windowElement?.frame
-                initialWindowServerRect = windowId.flatMap { WindowUtil.getWindowFrame(id: $0) }
-                windowIdAttempt += 1
+                // 창의 앱이 답하지 않으면 다시 물을 때마다 멈추므로 몇 번만 더 묻는다
+                windowIdAttempt += findDraggedWindow() ? 1 : 5
                 lastWindowIdAttempt = event.timestamp
             }
             var currentRect: CGRect?
@@ -520,6 +528,23 @@ class SnappingManager {
         }
     }
     
+    /// 누른 자리의 창을 찾아 적는다. 창의 앱이 제시간에 답하지 않았으면 false.
+    @discardableResult
+    private func findDraggedWindow() -> Bool {
+        AXPatience.limited(total: 0.5, each: 0.25) {
+            if windowElement == nil {
+                windowElement = AccessibilityElement.getWindowElementUnderCursor(at: initialCursorLocation, eventWindowID: initialEventWindowID)
+            }
+            windowId = windowElement?.getWindowId()
+            initialWindowRect = windowElement?.frame
+            initialWindowServerRect = windowId.flatMap { WindowUtil.getWindowFrame(id: $0) }
+            guard AXPatience.isOut else { return true }
+            // 번호만 받고 자리를 못 받은 채 두면 빈 자리가 되돌릴 크기로 남는다
+            (windowId, initialWindowRect, initialWindowServerRect) = (nil, nil, nil)
+            return false
+        }
+    }
+
     private func dragGeometry() -> WindowDragGeometry? {
         WindowDragGeometry(initialFrame: initialWindowRect, initialServerFrame: initialWindowServerRect,
                            serverFrame: windowId.flatMap { WindowUtil.getWindowFrame(id: $0) },

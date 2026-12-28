@@ -254,7 +254,8 @@ final class BarWindowController: NSWindowController, NSWindowDelegate {
         resizeSession = nil
         _ = beginTransition()
         phase = .hidden
-        window?.orderOut(nil)
+        // 숨은 창도 orderOut은 창 서버까지 갔다 와, 화면이 바뀌는 바쁜 때에 메인 스레드를 붙잡는다
+        if window?.isVisible == true { window?.orderOut(nil) }
     }
 
     var searchOwnsFirstResponder: Bool {

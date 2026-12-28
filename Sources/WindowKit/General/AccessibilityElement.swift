@@ -440,7 +440,10 @@ extension AccessibilityElement {
     }
     
     static func getFrontWindowElement() -> AccessibilityElement? {
-        
+        AXPatience.limited(total: 1, each: 0.5) { findFrontWindowElement() }
+    }
+
+    private static func findFrontWindowElement() -> AccessibilityElement? {
         if let appElement = getFrontApplicationElement() {
             if let focusedWindowElement = appElement.focusedWindowElement {
                 return focusedWindowElement
@@ -464,6 +467,7 @@ extension AccessibilityElement {
     }
     
     private static func getSystemWideFocusedWindowElement() -> AccessibilityElement? {
+        guard !AXPatience.isOut else { return nil }
         let systemWideElement = AXUIElementCreateSystemWide()
         var focusedUIElement: CFTypeRef?
         
@@ -521,6 +525,10 @@ extension AccessibilityElement {
     }
 
     static func getWindowElementUnderCursor(at mouseDown: CGPoint? = nil, eventWindowID: CGWindowID? = nil) -> AccessibilityElement? {
+        AXPatience.limited(total: 0.5, each: 0.25) { findWindowElementUnderCursor(at: mouseDown, eventWindowID: eventWindowID) }
+    }
+
+    private static func findWindowElementUnderCursor(at mouseDown: CGPoint?, eventWindowID: CGWindowID?) -> AccessibilityElement? {
         let position = mouseDown ?? NSEvent.mouseLocation.screenFlipped
         
         var systemWideFirst = Defaults.systemWideMouseDown.userEnabled

@@ -36,6 +36,7 @@ extension AXUIElement {
     static let systemWide = AXUIElementCreateSystemWide()
     
     func isValueSettable(_ attribute: NSAccessibility.Attribute) -> Bool? {
+        guard !AXPatience.isOut else { return nil }
         var isSettable = DarwinBoolean(false)
         let result = AXUIElementIsAttributeSettable(self, attribute.rawValue as CFString, &isSettable)
         guard result == .success else { return nil }
@@ -43,6 +44,7 @@ extension AXUIElement {
     }
     
     func getValue(_ attribute: NSAccessibility.Attribute) -> AnyObject? {
+        guard !AXPatience.isOut else { return nil }
         var value: AnyObject?
         let result = AXUIElementCopyAttributeValue(self, attribute.rawValue as CFString, &value)
         guard result == .success else { return nil }
@@ -77,6 +79,7 @@ extension AXUIElement {
     }
     
     func getElementAtPosition(_ position: CGPoint) -> AXUIElement? {
+        guard !AXPatience.isOut else { return nil }
         var element: AXUIElement?
         let result = AXUIElementCopyElementAtPosition(self, Float(position.x), Float(position.y), &element)
         guard result == .success else { return nil }
@@ -91,6 +94,7 @@ extension AXUIElement {
     }
     
     func getWindowId() -> CGWindowID? {
+        guard !AXPatience.isOut else { return nil }
         var windowId = CGWindowID(0)
         let result = _AXUIElementGetWindow(self, &windowId)
         guard result == .success else { return nil }

@@ -38,12 +38,10 @@ final class HotKeyCenter {
     /// combination, so a failed `RegisterEventHotKey` leaves the app with no hotkey at
     /// all. That is unrecoverable without a relaunch, and it is one of the ways the bar
     /// "stops opening" (issue #64). Another process can hold the combination briefly
-    /// during login or a display change, so retry a few times before giving up, and put
-    /// the old registration back if the new one will not take.
+    /// during login or a display change, so retry a few times before giving up.
     func reload() {
         retryGeneration += 1
         guard ClipRuntime.running else { return }
-        let previous = hotKeyRef
         unregister()
 
         let keyCode = UInt32(Settings.shared.hotkeyKeyCode)
@@ -52,8 +50,7 @@ final class HotKeyCenter {
 
         if register(keyCode: keyCode, modifiers: modifiers) { return }
 
-        // Put the old one back so the user is never left without a hotkey, then retry.
-        hotKeyRef = previous
+        // 놓은 등록을 되살릴 수는 없다. 옛 참조를 들고 있으면 등록된 것으로 보이고 두 번 놓게 된다
         retryRegister(keyCode: keyCode, modifiers: modifiers, attemptsLeft: 5)
     }
 
@@ -71,10 +68,7 @@ final class HotKeyCenter {
         let generation = retryGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self, generation == self.retryGeneration else { return }
-            let stale = self.hotKeyRef
-            self.unregister()
             if self.register(keyCode: keyCode, modifiers: modifiers) { return }
-            self.hotKeyRef = stale
             self.retryRegister(keyCode: keyCode, modifiers: modifiers, attemptsLeft: attemptsLeft - 1)
         }
     }

@@ -19,6 +19,13 @@ class WindowUtil {
         if !forceRefresh, let infos = windowListCache[ids] {
             return infos
         }
+        let infos = readWindowList(ids: ids, all: all)
+        windowListCache[ids] = infos
+        return infos
+    }
+
+    /// 담아 둔 목록을 쓰지도 고치지도 않아 뒤 스레드에서 불러도 된다.
+    static func readWindowList(ids: [CGWindowID]? = nil, all: Bool = false) -> [WindowInfo] {
         var infos = [WindowInfo]()
         var rawInfos: CFArray?
         if let ids {
@@ -56,7 +63,6 @@ class WindowUtil {
                 infos.append(info)
             }
         }
-        windowListCache[ids] = infos
         return infos
     }
 }

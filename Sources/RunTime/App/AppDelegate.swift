@@ -765,11 +765,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let anchorPoint = NSPoint(x: anchorRect.midX, y: anchorRect.midY)
         let anchorScreen = { NSScreen.screens.first { $0.frame.contains(anchorPoint) } ?? anchorWindow.screen }
         var reported = false
+        var reportedStray = false
         let fix = { [weak window] in
             guard let window else { return }
             // 화면을 위아래로 쌓아 두면 팝오버가 단추 화면을 떠나 아래 화면에 뜰 때가 있다. 그때도 단추 아래로 데려온다
             if let screen = anchorScreen(), !screen.frame.intersects(window.frame) {
-                Diagnostics.record("사용량 창", "단추가 없는 화면에 떠 되돌림 · 창 \(Int(window.frame.minX)),\(Int(window.frame.minY))")
+                // 띄우는 동안 팝오버가 같은 자리로 여러 번 돌아가, 한 번 열 때 한 줄만 남긴다
+                if !reportedStray {
+                    reportedStray = true
+                    Diagnostics.record("사용량 창", "단추가 없는 화면에 떠 되돌림 · 창 \(Int(window.frame.minX)),\(Int(window.frame.minY))")
+                }
                 let x = min(max(window.frame.minX, screen.visibleFrame.minX), screen.visibleFrame.maxX - window.frame.width)
                 window.setFrameOrigin(NSPoint(x: x, y: top - window.frame.height))
                 return
