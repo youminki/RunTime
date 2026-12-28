@@ -75,6 +75,10 @@ public struct PaceSteadier: Sendable {
                                 now: Date) -> (state: CatState, tempo: Double) {
         let goal = Self.limited(target, style: style)
         let next = step(to: goal, style: style, now: now)
+        // 아직 더 올려야 하면 바로 재기 시작한다. 다음 확인까지 미루면 확인이 뜸할수록 늦게 올라간다
+        if pending == nil, next.isMoving, goal.isMoving, Self.rank(goal) > Self.rank(next) {
+            pending = (.climb, now.addingTimeInterval(style.climbHold))
+        }
         shown = next
         if next.isMoving { return (next, next == target ? tempo : cruise) }
         return (next, next == .waiting ? 1 : style.restTempo)
@@ -114,7 +118,10 @@ public struct PaceSteadier: Sendable {
     }
 
     private mutating func held(_ move: Move, for hold: TimeInterval, now: Date) -> Bool {
-        if pending?.move != move { pending = (move, now.addingTimeInterval(hold)) }
+        // 시스템 시계가 뒤로 가면 남은 시간이 기다릴 시간보다 길어진다. 그때는 다시 잰다
+        if pending?.move != move || pending.map({ $0.until.timeIntervalSince(now) > hold }) == true {
+            pending = (move, now.addingTimeInterval(hold))
+        }
         guard let pending, now >= pending.until else { return false }
         self.pending = nil
         return true

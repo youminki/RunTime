@@ -72,6 +72,28 @@ import Testing
         #expect(steadier.steady(.standing, tempo: 1, style: .calm, now: start).tempo == 0.7)
     }
 
+    @Test func climbsOnTimeWhenOnlyCheckedWhenAsked() {
+        var steadier = PaceSteadier(), now = start
+        var state = steadier.steady(.rainbow, tempo: 1, style: .normal, now: now).state
+        _ = steadier.steady(.standing, tempo: 1, style: .normal, now: now)
+        state = steadier.steady(.rainbow, tempo: 1, style: .normal, now: now).state
+        #expect(state == .running)
+        while let next = steadier.nextCheck {
+            now = next
+            state = steadier.steady(.rainbow, tempo: 1, style: .normal, now: now).state
+        }
+        #expect(state == .rainbow && now == start.addingTimeInterval(6))
+    }
+
+    @Test func clockMovedBackDoesNotFreezeTheStage() {
+        var steadier = PaceSteadier()
+        _ = steadier.steady(.running, tempo: 1, style: .normal, now: start)
+        _ = steadier.steady(.walking, tempo: 1, style: .normal, now: start)
+        let back = start.addingTimeInterval(-3600)
+        #expect(steadier.steady(.walking, tempo: 1, style: .normal, now: back).state == .running)
+        #expect(steadier.steady(.walking, tempo: 1, style: .normal, now: back.addingTimeInterval(5)).state == .walking)
+    }
+
     @Test func tellsWhenToLookAgain() {
         var steadier = PaceSteadier()
         _ = steadier.steady(.walking, tempo: 1, style: .calm, now: start)
