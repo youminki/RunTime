@@ -232,6 +232,27 @@ private final class FakeFigma: @unchecked Sendable {
     }
 }
 
+/// 중간에 끊긴 비교를 다시 하면 남은 것만 받는다.
+@Suite struct DesignCompareResumeTests {
+    private struct Cut: Error {}
+
+    @Test func keepsWhatArrivedBeforeTheFailure() async throws {
+        let figma = FakeFigma()
+        let screens = (0..<(FigmaAPI.nodesPerRequest + 1)).map { Spec.screen("10:\($0)", screenID: "SC-ORD-\(100 + $0)", items: [("1", "검색")]) }
+        figma.pages = [Spec.page("1:1", "주문", [Spec.section("2:1", "주문_v1", screens)])]
+        var snapshot = VersionSnapshot(fileKey: "Demo", version: "v1")
+        await #expect(throws: Cut.self) {
+            try await DesignCompare.fill(&snapshot, pageIDs: ["1:1"], token: "t", wanted: { _ in true }, transport: { request in
+                if figma.count == 2 { throw Cut() }
+                return try await figma.transport(request)
+            })
+        }
+        #expect(snapshot.screens.count == FigmaAPI.nodesPerRequest)
+        try await DesignCompare.fill(&snapshot, pageIDs: ["1:1"], token: "t", wanted: { _ in true }, transport: figma.transport)
+        #expect(figma.count == 3 && snapshot.screens.count == screens.count)
+    }
+}
+
 /// 메뉴 하나만 받을 때.
 @Suite struct DesignMenuFetchTests {
     private func pages(order: [(String, String)] = [("1", "검색")], delivery: [(String, String)] = [("1", "조회")],

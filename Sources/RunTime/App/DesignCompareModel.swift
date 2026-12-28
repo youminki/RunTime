@@ -212,6 +212,8 @@ final class DesignCompareModel: ObservableObject {
                         DesignVersionCache.load(fileKey: fileKey, version: id)
                     }.value ?? VersionSnapshot(fileKey: fileKey, version: version.id)
                     let loaded = snapshot
+                    // 중간에 끊겨도 받은 화면은 남겨, 다시 비교하면 남은 것만 받는다
+                    defer { if snapshot != loaded { DesignVersionCache.save(snapshot) } }
                     try await DesignCompare.fill(&snapshot, skippedPages: skipped, pageIDs: pageIDs, token: token, wanted: wanted,
                                                  transport: { try await FigmaClient.shared.send($0) },
                                                  progress: { text in
@@ -221,7 +223,9 @@ final class DesignCompareModel: ObservableObject {
                                                      }
                                                  })
                     // 그 화면이 이 버전에 없으면 다른 페이지에 있던 옛 프레임일 수 있다. 이름에 화면 ID가 든 프레임만 찾아 받는다
-                    if let screen, pageIDs != nil, !snapshot.allScreens.contains(where: { $0.screenID == screen.screenID }) {
+                    // 찾다가 끊긴 적이 있으면 일부만 받아 두었을 수 있어, 남은 후보가 있으면 마저 받는다
+                    if let screen, pageIDs != nil, !snapshot.allScreens.contains(where: { $0.screenID == screen.screenID })
+                        || (snapshot.outlined == nil && !snapshot.missing { ($0.name + " " + $0.sectionName).contains(screen.screenID) }.isEmpty) {
                         try await DesignCompare.fill(&snapshot, skippedPages: skipped, token: token,
                                                      wanted: { $0.isChangelog ? pageIDs?.contains($0.pageID) == true
                                                          : ($0.name + " " + $0.sectionName).contains(screen.screenID) },
@@ -233,7 +237,6 @@ final class DesignCompareModel: ObservableObject {
                                                          }
                                                      })
                     }
-                    if snapshot != loaded { DesignVersionCache.save(snapshot) }
                     snapshots.append(snapshot)
                 }
                 let events = DesignCompare.events(fileKey: fileKey, fileName: sync.history.files[fileKey]?.name ?? sync.projectName(fileKey),
