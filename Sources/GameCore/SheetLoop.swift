@@ -56,9 +56,11 @@ public enum SheetLoop {
         return (moving.isEmpty ? parts : moving).min { height($0) < height($1) }.map { order($0, in: shapes) }
     }
 
-    /// 달리는 그림인지. 키와 넓이가 함께 크게 출렁이면 달리기가 아니라 검기·돌진 장면이다. 네발 동물의 질주는 키만 출렁인다.
-    public static func isRun(_ shapes: [Shape]) -> Bool {
-        !shapes.isEmpty && (sway(shapes) <= 0.22 || swing(shapes) <= 1.55)
+    /// 달리는 그림인지. 키와 넓이가 함께 크게 출렁이면서 서 있을 때보다 훨씬 넓으면 검기·돌진 장면이다.
+    /// 네발 동물도 질주할 때 키와 넓이가 출렁이지만 몸을 뻗어도 옆으로 그만큼 넓어지지는 않는다.
+    public static func isRun(_ shapes: [Shape], idle: [Shape]) -> Bool {
+        guard let wide = shapes.map(\.width).max() else { return false }
+        return sway(shapes) <= 0.22 || swing(shapes) <= 1.55 || wide <= (idle.map(\.width).max() ?? wide) * 1.3
     }
 
     /// 왼쪽 달리기 줄이 오른쪽 달리기의 짝인지. 그 자리에 웅크리기나 칼 뽑기를 그린 시트는 키가 훨씬 크게 출렁인다.

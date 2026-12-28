@@ -33,12 +33,19 @@ import Testing
 
     @Test func slashIsNotARunButGallopIs() {
         let crouch = SheetLoop.Shape(width: 0.9, height: 0.6, area: 0.32)
-        #expect(SheetLoop.isRun(Array(repeating: stand, count: 8)))
-        #expect(SheetLoop.isRun([stand, crouch, stand]))
-        #expect(!SheetLoop.isRun([stand, crouch, fire]))
-        #expect(!SheetLoop.isRun([]))
+        #expect(SheetLoop.isRun(Array(repeating: stand, count: 8), idle: [stand]))
+        #expect(SheetLoop.isRun([stand, crouch, stand], idle: [stand]))
+        #expect(!SheetLoop.isRun([stand, crouch, fire], idle: [stand]))
+        #expect(!SheetLoop.isRun([], idle: [stand]))
         #expect(SheetLoop.isPair([stand, crouch], of: [stand, crouch]))
         #expect(!SheetLoop.isPair([stand, crouch], of: [stand, stand]))
+    }
+
+    /// 앉은 고양이가 몸을 뻗었다 웅크리며 질주하는 시트. 넓이가 1.8배까지 출렁인다.
+    @Test func stretchingGallopIsARun() {
+        let sitting = SheetLoop.Shape(width: 0.75, height: 0.95, area: 0.4)
+        let stretched = SheetLoop.Shape(width: 0.9, height: 0.55, area: 0.22), gathered = SheetLoop.Shape(width: 0.8, height: 0.92, area: 0.4)
+        #expect(SheetLoop.isRun([gathered, stretched, gathered, stretched], idle: [sitting]))
     }
 
     @Test func shortRowsStillPlay() {

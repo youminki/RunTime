@@ -92,6 +92,7 @@ enum SheetFrames {
     private static var metas: [URL: Meta] = [:]
     private static var cache: [String: Row] = [:]
     private static var leftward: [URL: Bool] = [:]
+    private static var backward: [URL: Bool] = [:]
     /// 줄마다 되풀이할 장면 순서. 쓰지 않는 줄은 빈 배열.
     private static var loops: [String: [Int]] = [:]
 
@@ -134,7 +135,8 @@ enum SheetFrames {
             if let idle = idle(), let wait = frames(folder, rows: ["wait"])?.frames.shapes, SheetLoop.isFlashy(wait, than: idle) { return [] }
             return SheetLoop.settled(found.shapes) ?? []
         case "run", "runLeft":
-            return SheetLoop.isRun(found.shapes) || idle() == nil ? Array(found.images.indices) : []
+            guard let idle = idle(), !SheetLoop.isRun(found.shapes, idle: idle) else { return Array(found.images.indices) }
+            return []
         default: return Array(found.images.indices)
         }
     }
@@ -174,7 +176,7 @@ enum SheetFrames {
         return nil
     }
 
-    /// 규격과 반대로 왼쪽을 보게 그린 시트 (Petdex 슬러그). 그림만으로는 가려낼 수 없어 눈으로 확인한 것만 적는다.
+    /// 규격과 반대로 왼쪽을 보게 그린 시트 (Petdex 슬러그). `RunFacing`이 놓치는 것이 있어 눈으로 확인한 것을 적는다.
     /// 값이 true면 모든 줄이, false면 달리기 줄만 왼쪽을 본다.
     private static let reversed: [String: Bool] = ["tanjiro": true, "nobu-4": true, "ribbon-pig": true,
                                                 "tanjiro-kamado": false, "nezuko-kamado": false, "giyu-tomioka": false,
@@ -189,13 +191,38 @@ enum SheetFrames {
 
     /// 이 줄의 그림이 왼쪽을 보는지.
     static func facesLeft(_ folder: URL, row: String) -> Bool {
-        let reversed = reversed[folder.lastPathComponent]
+        // 자동 판정은 달리기 줄에만 걸리고 줄 두 개를 모두 읽어야 해서, 달리기를 그릴 때만 본다
+        let isRun = row == "run" || row == "runLeft"
+        let reversed = reversed[folder.lastPathComponent] ?? (isRun && runsBackward(folder) ? false : nil)
         let left = switch row {
         case "run": reversed != nil
         case "runLeft": reversed == nil
         default: reversed ?? false
         }
         return left != flipped.contains(folder)
+    }
+
+    /// 오른쪽 달리기 줄도 왼쪽 줄처럼 왼쪽을 보게 그린 시트인지.
+    static func runsBackward(_ folder: URL) -> Bool {
+        if let known = backward[folder] { return known }
+        guard let run = frames(folder, rows: ["run"])?.frames, let left = frames(folder, rows: ["runLeft"])?.frames else { return false }
+        let result = !runsLeft(folder)
+            && RunFacing.looksLeft(run: run.images.compactMap(picture), left: left.images.compactMap(picture))
+        backward[folder] = result
+        return result
+    }
+
+    private static func picture(_ image: CGImage) -> RunFacing.Picture? {
+        let w = image.width, h = image.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let cg = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            cg.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn ? .init(pixels: pixels, width: w, height: h) : nil
     }
 
     /// 시트의 옆 칸에서 넘어온 조각(발끝, 불꽃)을 지운다. 그림 끝에 닿아 있고 몸과 떨어진 아주 작은 덩어리만 지운다.
@@ -311,6 +338,7 @@ enum SheetFrames {
     static func forget(_ folder: URL) {
         metas[folder] = nil
         leftward[folder] = nil
+        backward[folder] = nil
         for row in rows {
             if let images = cache["\(folder.path)/\(row)"]?.images { ImageEyes.forget(images) }
             cache["\(folder.path)/\(row)"] = nil
