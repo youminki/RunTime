@@ -525,12 +525,14 @@ final class PetdexStore: ObservableObject {
                 guard let image = CGImageSourceCreateWithURL(found.sheet as CFURL, nil) else {
                     throw PetdexAtlas.ExtractError.unsupportedSize
                 }
-                try? FileManager.default.removeItem(at: folder)
-                do {
-                    try PetdexAtlas.extract(from: image, to: folder)
-                } catch {
-                    try? FileManager.default.removeItem(at: folder)
-                    throw error
+                // 다 풀린 뒤에 바꿔, 실패해도 같은 이름으로 받아 둔 펫이 남게 한다
+                let staging = Self.directory.appendingPathComponent(".\(folder.lastPathComponent).\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: staging) }
+                try PetdexAtlas.extract(from: image, to: staging)
+                if FileManager.default.fileExists(atPath: folder.path) {
+                    _ = try FileManager.default.replaceItemAt(folder, withItemAt: staging)
+                } else {
+                    try FileManager.default.moveItem(at: staging, to: folder)
                 }
                 return (found, folder)
             }

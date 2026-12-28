@@ -78,6 +78,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         store.forgetDeletions()
         store.saveNow(waiting: true)
+        AccountFill.clearOnQuit()
     }
 
     func windowWillClose(_ notification: Notification) {

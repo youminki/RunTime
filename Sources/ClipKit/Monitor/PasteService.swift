@@ -140,7 +140,12 @@ enum PasteService {
                       monitor: ClipboardMonitor,
                       format: PasteFormat = .original) {
         sequenceGeneration &+= 1
+        let before = NSPasteboard.general.changeCount
         let change = copy(item, format: format)
+        guard change != before else {
+            AccountCapture.notify("클립의 그림 파일을 읽지 못해 붙이지 않았습니다", symbol: "exclamationmark.triangle.fill")
+            return
+        }
         monitor.suppressUntilChangeCount = change
         if Settings.shared.playSound { NSSound(named: "Pop")?.play() }
 

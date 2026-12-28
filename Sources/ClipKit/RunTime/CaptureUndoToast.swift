@@ -13,13 +13,14 @@ final class CaptureUndoToast {
 
     private init() {}
 
-    func show(account: Account, item: ClipItem) {
+    func show(account: Account, item: ClipItem, isNew: Bool = true) {
         dismiss()
-        let view = CaptureUndoView(title: account.title.isEmpty ? "이름 없음" : account.title) { [weak self] in
-            AccountStore.shared.delete(account.id)
+        let view = CaptureUndoView(title: account.title.isEmpty ? "이름 없음" : account.title, isNew: isNew) { [weak self] in
+            // 전부터 있던 계정은 지우지 않는다
+            if isNew { AccountStore.shared.delete(account.id) }
             ClipboardStore.shared.addCaptured(item)
             self?.dismiss()
-            AccountCapture.notify("계정에서 빼고 기록에 되돌렸습니다", symbol: "arrow.uturn.backward.circle.fill")
+            AccountCapture.notify(isNew ? "계정에서 빼고 기록에 되돌렸습니다" : "기록에 되돌렸습니다", symbol: "arrow.uturn.backward.circle.fill")
         } close: { [weak self] in
             self?.dismiss()
         }
@@ -63,6 +64,7 @@ final class CaptureUndoToast {
 
 struct CaptureUndoView: View {
     let title: String
+    var isNew = true
     let undo: () -> Void
     let close: () -> Void
     /// 단추 자리 (점검이 누를 때 쓴다).
@@ -75,7 +77,7 @@ struct CaptureUndoView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: "계정에 저장했습니다").font(.system(size: 12.5, weight: .semibold))
+                Text(verbatim: isNew ? "계정에 저장했습니다" : "이미 저장한 계정입니다").font(.system(size: 12.5, weight: .semibold))
                 Text(verbatim: "\(title) · 기록에는 남기지 않았습니다")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

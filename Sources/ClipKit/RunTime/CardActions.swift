@@ -52,7 +52,7 @@ final class CardActions {
 
     /// 비밀번호처럼 보여 카드에서 가리는 클립.
     static func looksSecret(_ item: ClipItem) -> Bool {
-        item.type == .text && item.customTitle == nil && CredentialParser.looksLikePassword(item.text ?? "")
+        (item.type == .text || item.type == .richText) && item.customTitle == nil && CredentialParser.looksLikePassword(item.text ?? "")
     }
 }
 

@@ -23,6 +23,7 @@ final class ClipboardMonitor {
 
     func start() {
         timer?.invalidate()
+        lastChangeCount = pasteboard.changeCount
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }

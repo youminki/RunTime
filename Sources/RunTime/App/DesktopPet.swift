@@ -981,6 +981,7 @@ final class DesktopPet {
             wasAirborne = airborne
             buddyWasUp = buddyHop > 1
         }
+        pats.removeAll { clock - $0.at > 1.6 }
         // 발먼지를 고르지 않았으면 먼지를 일으키지 않는다. 걸음·착지 셈은 위 defer가 이어 간다
         guard let dust = GameDecor.shared.equipped(.dust) else {
             puffs.removeAll { clock - $0.born > Double($0.spray.life) + 0.1 }
@@ -1006,7 +1007,6 @@ final class DesktopPet {
             buddyStep = step
         }
         puffs.removeAll { clock - $0.born > Double($0.spray.life) + 0.1 }
-        pats.removeAll { clock - $0.at > 1.6 }
     }
 
     /// 동료가 펫을 따라 할 자세. 펫이 손을 흔들면 조금 늦게 따라 흔들고, 지쳐 앉거나 시무룩하거나 자면 곁에서 같이 한다.

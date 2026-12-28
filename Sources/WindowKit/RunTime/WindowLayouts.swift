@@ -102,17 +102,23 @@ public final class WindowLayouts {
         let workspace = NSWorkspace.shared.notificationCenter
         sleepObservers = [
             workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.sleepScreens = Self.screenSignature()
                 self?.snapshot()
             },
             workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 self.lastScreens = ""
+                self.sleepScreensUntil = Date().addingTimeInterval(60)
                 self.screensChanged()
             },
         ]
     }
 
     private var sleepObservers: [NSObjectProtocol] = []
+    /// 잠들 때의 모니터 구성. 깨어난 뒤에도 같으면 저장 배치 대신 잠들기 전 자리로 되돌린다.
+    private var sleepScreens: String?
+    /// 외장 모니터는 깨어난 뒤 늦게 붙기도 해서 이때까지 기다려 견준다.
+    private var sleepScreensUntil = Date.distantPast
 
     func snapshot() {
         guard !WindowRuntime.paused, remembersPerScreen, !capturing, Date() > quietUntil else { return }
@@ -166,7 +172,10 @@ public final class WindowLayouts {
         let work = DispatchWorkItem { [weak self] in
             guard let self, !WindowRuntime.paused else { return }
             let screens = Self.screenSignature()
-            if let layout = self.saved.last(where: { $0.autoRestore && $0.screens == screens }) {
+            let awakened = self.sleepScreens == screens && Date() < self.sleepScreensUntil
+            let unchanged = awakened && self.remembersPerScreen && self.snapshots[screens] != nil
+            if awakened { self.sleepScreens = nil }
+            if !unchanged, let layout = self.saved.last(where: { $0.autoRestore && $0.screens == screens }) {
                 self.restore(layout)
             } else if self.remembersPerScreen, let entries = self.snapshots[screens] {
                 self.placeInBackground(entries) { moved, _ in

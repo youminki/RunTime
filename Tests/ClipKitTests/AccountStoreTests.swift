@@ -100,3 +100,23 @@ import Testing
     }
 }
 
+
+@MainActor
+@Suite struct UnreadableFileTests {
+    @Test func brokenAccountsFileIsKeptAside() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clip-broken-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{깨짐".utf8).write(to: folder.appendingPathComponent("accounts.json"))
+        ClipRuntime.secrets = .memory()
+        let store = AccountStore(folder: folder)
+        #expect(store.accounts.isEmpty)
+        let kept = try #require(FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.contains("unreadable") })
+        #expect(try String(contentsOf: folder.appendingPathComponent(kept), encoding: .utf8) == "{깨짐")
+    }
+
+    @Test func passwordCopiedWithFormattingIsSecret() {
+        #expect(CardActions.looksSecret(ClipItem(type: .richText, text: "Xk9#mP2v!Lq7")))
+        #expect(!CardActions.looksSecret(ClipItem(type: .richText, text: "회의 3시")))
+    }
+}

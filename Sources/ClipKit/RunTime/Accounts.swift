@@ -66,6 +66,8 @@ final class AccountStore: ObservableObject {
         url = folder.appendingPathComponent("accounts.json")
         if let data = try? Data(contentsOf: url), let list = try? JSONDecoder().decode([Account].self, from: data) {
             accounts = list
+        } else {
+            UnreadableFile.setAside(url)
         }
     }
 
@@ -101,8 +103,8 @@ final class AccountStore: ObservableObject {
     /// 복사해서 저절로 저장할 때. 키체인 쓰기(security 실행 두 번)는 0.1~0.2초 걸려 클립보드 감시를 멈추지 않게 뒤 큐에서 한다.
     /// 같은 사이트·아이디가 있으면 비밀번호가 같을 때만 그 계정을 넘기고, 다르면 덮어쓰지 않고 새로 만든다.
     func saveInBackground(title: String, username: String, password: String, site: String,
-                          completion: @escaping @MainActor (Account?) -> Void) {
-        guard !password.isEmpty else { completion(nil); return }
+                          completion: @escaping @MainActor (_ account: Account?, _ isNew: Bool) -> Void) {
+        guard !password.isEmpty else { completion(nil, false); return }
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let site = site.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -115,11 +117,11 @@ final class AccountStore: ObservableObject {
             let written = same || secrets.value.write(password, candidate.id.uuidString)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if same { completion(existing); return }
-                    guard written else { completion(nil); return }
+                    if same { completion(existing, false); return }
+                    guard written else { completion(nil, false); return }
                     self.accounts.insert(candidate, at: 0)
                     self.persist()
-                    completion(candidate)
+                    completion(candidate, true)
                 }
             }
         }
@@ -238,6 +240,20 @@ enum AccountPrefs {
     }
 }
 
+/// 읽지 못한 파일을 다음 저장이 덮지 않게 옆으로 옮긴다. 없는 파일이면 아무 일도 하지 않는다.
+enum UnreadableFile {
+    static func setAside(_ url: URL, now: Date = Date()) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let target = url.appendingPathExtension("unreadable-\(Int(now.timeIntervalSince1970))")
+        do {
+            try FileManager.default.moveItem(at: url, to: target)
+            NSLog("%@ 파일을 읽지 못해 %@로 옮겼습니다", url.lastPathComponent, target.lastPathComponent)
+        } catch {
+            NSLog("읽지 못한 %@ 파일을 옮기지 못했습니다: %@", url.lastPathComponent, error.localizedDescription)
+        }
+    }
+}
+
 /// 뒤 큐로 넘길 때 Sendable이 아닌 값을 감싼다. 키체인 함수는 security를 실행할 뿐 상태를 나누지 않는다.
 struct UncheckedSendable<Value>: @unchecked Sendable {
     let value: Value
@@ -261,21 +277,32 @@ enum AccountCapture {
               let text = item.text, let found = CredentialParser.parse(text) else { return false }
         let title = CredentialParser.host(of: found.site) ?? (found.site.isEmpty ? (item.sourceAppName ?? "") : found.site)
         // 복사한 앱(메신저, 메모)은 그 계정을 쓰는 앱이 아니다. 앱으로 맞추지 않는다
-        AccountStore.shared.saveInBackground(title: title, username: found.username, password: found.password, site: found.site) { account in
+        AccountStore.shared.saveInBackground(title: title, username: found.username, password: found.password, site: found.site) { account, isNew in
             guard let account else {
                 ClipboardStore.shared.addCaptured(item)
                 notify("키체인에 저장하지 못해 기록에 남겼습니다", symbol: "exclamationmark.triangle.fill")
                 return
             }
-            CaptureUndoToast.shared.show(account: account, item: item)
+            CaptureUndoToast.shared.show(account: account, item: item, isNew: isNew)
         }
         return true
     }
 
+    private static var sweepScheduled = false
+
     /// 비밀번호로 보이는 클립 가운데 오래된 것을 기록에서 지운다. 고정한 것은 남긴다.
     static func sweepSecrets() {
         let cutoff = Date().addingTimeInterval(-secretLifetime)
-        ClipboardStore.shared.removeFromHistory { $0.createdAt < cutoff && CardActions.looksSecret($0) && !Pinned.contains($0) }
+        let store = ClipboardStore.shared
+        store.removeFromHistory { $0.createdAt < cutoff && CardActions.looksSecret($0) && !Pinned.contains($0) }
+        // 띠에서 다시 쓴 클립은 시각이 새로 찍혀 이번에 지워지지 않는다. 남은 것의 때에 맞춰 다시 본다
+        guard !sweepScheduled,
+              let oldest = store.history.filter({ CardActions.looksSecret($0) && !Pinned.contains($0) }).map(\.createdAt).min() else { return }
+        sweepScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, oldest.timeIntervalSince(cutoff) + 1)) {
+            sweepScheduled = false
+            sweepSecrets()
+        }
     }
 
     static func notify(_ message: String, symbol: String = "key.fill") {

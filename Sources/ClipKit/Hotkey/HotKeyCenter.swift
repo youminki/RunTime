@@ -43,14 +43,16 @@ final class HotKeyCenter {
         retryGeneration += 1
         guard ClipRuntime.running else { return }
         unregister()
+        requested = false
 
         let keyCode = UInt32(Settings.shared.hotkeyKeyCode)
         let modifiers = UInt32(Settings.shared.hotkeyModifiers)
         guard keyCode != 0 else { return }
 
-        if register(keyCode: keyCode, modifiers: modifiers) { return }
+        if register(keyCode: keyCode, modifiers: modifiers) { settle(keyCode, modifiers); return }
 
-        // 놓은 등록을 되살릴 수는 없다. 옛 참조를 들고 있으면 등록된 것으로 보이고 두 번 놓게 된다
+        // 놓은 등록은 되살릴 수 없다. 앞서 되던 조합을 새로 등록해 두고 다시 해 본다
+        restoreWorking()
         retryRegister(keyCode: keyCode, modifiers: modifiers, attemptsLeft: 5)
     }
 
@@ -68,7 +70,9 @@ final class HotKeyCenter {
         let generation = retryGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self, generation == self.retryGeneration else { return }
-            if self.register(keyCode: keyCode, modifiers: modifiers) { return }
+            self.unregister()
+            if self.register(keyCode: keyCode, modifiers: modifiers) { self.settle(keyCode, modifiers); return }
+            self.restoreWorking()
             self.retryRegister(keyCode: keyCode, modifiers: modifiers, attemptsLeft: attemptsLeft - 1)
         }
     }
@@ -78,7 +82,18 @@ final class HotKeyCenter {
         unregister()
     }
 
-    var isRegistered: Bool { hotKeyRef != nil }
+    var isRegistered: Bool { requested && hotKeyRef != nil }
+    private var requested = false
+    private var working: (keyCode: UInt32, modifiers: UInt32)?
+
+    private func settle(_ keyCode: UInt32, _ modifiers: UInt32) {
+        requested = true
+        working = (keyCode, modifiers)
+    }
+
+    private func restoreWorking() {
+        if let working { _ = register(keyCode: working.keyCode, modifiers: working.modifiers) }
+    }
     private var retryGeneration = 0
 
     private func unregister() {

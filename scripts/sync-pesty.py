@@ -421,9 +421,370 @@ PATCHES = [
      "    func hideBar() {\n        stopKeyMonitor()\n        barController?.hide()\n"
      "        // 순서는 바꾸지 않고 키만 돌려준다. 바깥 다른 앱을 눌러 닫혔으면 그 앱 위로 올라오지 않는다\n"
      "        if let window = returnWindow, window.isVisible { window.makeKey() }\n    }"),
+    # NSGlassEffectView는 macOS 26 SDK(Swift 6.2)부터 있다. 옛 Xcode로 빌드할 때는 유리 바탕만 뺀다
+    ("""        let content = NSHostingView(rootView: BarView(searchBridge: searchBridge))
+""",
+     """        let content = NSHostingView(rootView: BarView(searchBridge: searchBridge))
+        // NSGlassEffectView는 macOS 26 SDK(Swift 6.2)부터 있어, 옛 Xcode에서는 컴파일러 조건으로 뺀다
+        #if compiler(>=6.2)
+"""),
+    ("""            panel.contentView = content
+        }
+        super.init(window: panel)
+""",
+     """            panel.contentView = content
+        }
+        #else
+        panel.contentView = content
+        #endif
+        super.init(window: panel)
+"""),
+    # Writing Tools API는 macOS 15.2 SDK부터 있다. Xcode 16.0으로 빌드하는 Mac에서는 그 메뉴만 뺀다
+    ("""        guard [.text, .richText, .link].contains(item.type) else { return false }
+        guard #available(macOS 15.2, *) else { return false }
+        return NSWritingToolsCoordinator.isWritingToolsAvailable
+""",
+     """        guard [.text, .richText, .link].contains(item.type) else { return false }
+        // NSWritingToolsCoordinator는 macOS 15.2 SDK(Swift 6.0.3)부터 있어, 옛 Xcode에서는 컴파일러 조건으로 뺀다
+        #if compiler(>=6.0.3)
+        guard #available(macOS 15.2, *) else { return false }
+        return NSWritingToolsCoordinator.isWritingToolsAvailable
+        #else
+        return false
+        #endif
+"""),
+    ("""    private var writingToolsAvailable: Bool {
+        guard #available(macOS 15.2, *) else { return false }
+        return NSWritingToolsCoordinator.isWritingToolsAvailable
+""",
+     """    private var writingToolsAvailable: Bool {
+        // NSWritingToolsCoordinator는 macOS 15.2 SDK(Swift 6.0.3)부터 있어, 옛 Xcode에서는 컴파일러 조건으로 뺀다
+        #if compiler(>=6.0.3)
+        guard #available(macOS 15.2, *) else { return false }
+        return NSWritingToolsCoordinator.isWritingToolsAvailable
+        #else
+        return false
+        #endif
+"""),
+    ("""        guard #available(macOS 15.2, *), NSWritingToolsCoordinator.isWritingToolsAvailable else { return }
+        panel.makeFirstResponder(textView)
+        textView.showWritingTools(nil)
+""",
+     """        #if compiler(>=6.0.3)
+        guard #available(macOS 15.2, *), NSWritingToolsCoordinator.isWritingToolsAvailable else { return }
+        panel.makeFirstResponder(textView)
+        textView.showWritingTools(nil)
+        #endif
+"""),
+    # 기록을 꺼 둔 동안 복사한 것을 다시 켤 때 담지 않는다
+    ("""    func start() {
+        timer?.invalidate()
+""",
+     """    func start() {
+        timer?.invalidate()
+        lastChangeCount = pasteboard.changeCount
+"""),
+    # 그림 파일이 없어 아무것도 복사하지 못했으면 ⌘V를 보내지 않는다. 앞서 클립보드에 있던 것이 붙는다
+    ("""        sequenceGeneration &+= 1
+        let change = copy(item, format: format)
+""",
+     """        sequenceGeneration &+= 1
+        let before = NSPasteboard.general.changeCount
+        let change = copy(item, format: format)
+        guard change != before else {
+            AccountCapture.notify("클립의 그림 파일을 읽지 못해 붙이지 않았습니다", symbol: "exclamationmark.triangle.fill")
+            return
+        }
+"""),
+    # 읽지 못한 기록 파일은 다음 저장이 빈 내용으로 덮기 전에 옆으로 옮긴다
+    ("""        guard let data = try? Data(contentsOf: storeURL),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+""",
+     """        guard let data = try? Data(contentsOf: storeURL),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else {
+            UnreadableFile.setAside(storeURL)
+            return
+        }
+"""),
+    # 30초 뒤 지우기로 한 비밀번호를 끌 때 지운다
+    ("""        store.saveNow(waiting: true)
+""",
+     """        store.saveNow(waiting: true)
+        AccountFill.clearOnQuit()
+"""),
+    # 해제한 등록은 다시 넣어도 듣지 않는다. 앞서 되던 조합을 새로 등록하고, 바라던 조합이 됐는지는 따로 적는다
+    ("""        let previous = hotKeyRef
+        unregister()
+""",
+     """        unregister()
+        requested = false
+"""),
+    ("""        if register(keyCode: keyCode, modifiers: modifiers) { return }
+
+        // Put the old one back so the user is never left without a hotkey, then retry.
+        hotKeyRef = previous
+""",
+     """        if register(keyCode: keyCode, modifiers: modifiers) { settle(keyCode, modifiers); return }
+
+        // 놓은 등록은 되살릴 수 없다. 앞서 되던 조합을 새로 등록해 두고 다시 해 본다
+        restoreWorking()
+"""),
+    ("""            let stale = self.hotKeyRef
+            self.unregister()
+            if self.register(keyCode: keyCode, modifiers: modifiers) { return }
+            self.hotKeyRef = stale
+""",
+     """            self.unregister()
+            if self.register(keyCode: keyCode, modifiers: modifiers) { self.settle(keyCode, modifiers); return }
+            self.restoreWorking()
+"""),
+    ("""    var isRegistered: Bool { hotKeyRef != nil }
+""",
+     """    var isRegistered: Bool { requested && hotKeyRef != nil }
+    private var requested = false
+    private var working: (keyCode: UInt32, modifiers: UInt32)?
+
+    private func settle(_ keyCode: UInt32, _ modifiers: UInt32) {
+        requested = true
+        working = (keyCode, modifiers)
+    }
+
+    private func restoreWorking() {
+        if let working { _ = register(keyCode: working.keyCode, modifiers: working.modifiers) }
+    }
+"""),
     # 검색은 초성(ㅋㄹㅂㄷ)으로도 찾는다
     ("return result.filter { $0.searchableText.contains(query) }",
      "return result.filter { ClipSearch.matches($0.searchableText, query: query) }"),
+    # 복사한 앱이 내용을 늦게 주면 메인 스레드가 수십 초 멈춰, 클립보드는 뒤 스레드에서 읽는다
+    ("""    private static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+    private static let htmlCaptureLimit = 64 * 1024
+    private let pasteboard = NSPasteboard.general
+    private var lastChangeCount: Int
+    private var timer: Timer?
+
+    var suppressUntilChangeCount: Int = -1
+    private(set) var isPaused = false
+
+    init() {
+""",
+     """    private nonisolated static let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+    private nonisolated static let htmlCaptureLimit = 64 * 1024
+    private let pasteboard: NSPasteboard
+    private var lastChangeCount: Int
+    private var timer: Timer?
+    /// 뒤에서 읽는 중인지. 그동안은 새 변경을 보지 않고, 읽고 나서 가장 최근 것을 읽는다.
+    private var reading = false
+    /// 멈춘 뒤에 끝난 읽기를 버리는 번호.
+    private var generation = 0
+
+    var suppressUntilChangeCount: Int = -1
+    private(set) var isPaused = false
+
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+"""),
+    ("""    func stop() { timer?.invalidate(); timer = nil }
+""",
+     """    func stop() { timer?.invalidate(); timer = nil; generation += 1 }
+"""),
+    ("""    private func poll() {
+""",
+     """    private func poll() {
+        guard !reading else { return }
+"""),
+    ("""        guard let item = makeItem() else { return }
+        if AccountCapture.absorb(item) { return }
+        ClipboardStore.shared.addCaptured(item)
+    }
+
+    private func makeItem() -> ClipItem? {
+        let types = pasteboard.types ?? []
+
+        if types.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) { return nil }
+        if types.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) { return nil }
+        if Settings.shared.ignoreConcealed,
+           types.contains(NSPasteboard.PasteboardType("org.nspasteboard.AutoGeneratedType")) { return nil }
+
+        let declaredSourceID = Self.validatedSourceBundleID(pasteboard.string(forType: Self.sourceType))
+""",
+     """
+"""),
+    ("""        let bundleID: String?
+        let appName: String?
+        if let declaredSourceID {
+            bundleID = declaredSourceID
+            appName = applicationName(forBundleID: declaredSourceID)
+        } else {
+            bundleID = src?.bundleIdentifier
+            appName = src?.localizedName
+        }
+
+""",
+     """"""),
+    ("""        let ignored = Settings.shared.isIgnoringSourceApp(declaredSourceID)
+            || Settings.shared.isIgnoringSourceApp(src?.bundleIdentifier)
+            || Settings.shared.isIgnoringSourceApp(AppController.shared.lastActiveApp?.bundleIdentifier)
+        guard !ignored else { return nil }
+
+        func decorate(_ item: inout ClipItem) {
+            item.sourceBundleID = bundleID
+            item.sourceAppName = appName
+""",
+     """        guard !Settings.shared.isIgnoringSourceApp(src?.bundleIdentifier),
+              !Settings.shared.isIgnoringSourceApp(AppController.shared.lastActiveApp?.bundleIdentifier) else { return }
+
+        // 복사한 앱이 바쁘거나 다른 기기에서 복사했으면 내용이 올 때까지 수십 초 걸려, 메인 스레드에서 기다리지 않는다
+        reading = true
+        let (board, started) = (pasteboard, generation)
+        let (bundleID, appName) = (src?.bundleIdentifier, src?.localizedName)
+        let ignoreGenerated = Settings.shared.ignoreConcealed
+        Self.readQueue.async {
+            let content = Self.read(board, ignoreGenerated: ignoreGenerated)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.reading = false
+                    // 읽는 사이 다른 것이 복사됐으면 두 내용이 섞였을 수 있어 버린다. 새것은 다음 차례에 읽는다
+                    guard let content, started == self.generation, board.changeCount == current,
+                          current != self.suppressUntilChangeCount else { return }
+                    self.add(content, bundleID: bundleID, appName: appName)
+                }
+            }
+        }
+    }
+
+    private func add(_ content: Content, bundleID: String?, appName: String?) {
+        guard !Settings.shared.isIgnoringSourceApp(content.declaredSourceID) else { return }
+        var item = content.item
+        if let png = content.png {
+            guard let name = ClipboardStore.shared.storeImageData(png) else { return }
+            item.imageFileName = name
+        }
+        if let declared = content.declaredSourceID {
+            item.sourceBundleID = declared
+            item.sourceAppName = applicationName(forBundleID: declared)
+        } else {
+            item.sourceBundleID = bundleID
+            item.sourceAppName = appName
+        }
+        if AccountCapture.absorb(item) { return }
+        ClipboardStore.shared.addCaptured(item)
+    }
+
+    /// 클립보드에서 읽은 것. 그림은 파일로 저장하기 전이라 PNG를 따로 든다.
+    struct Content {
+        var item: ClipItem
+        var png: Data?
+        var declaredSourceID: String?
+    }
+
+    private static let readQueue = DispatchQueue(label: "RunTime.clip.read", qos: .userInitiated)
+
+    /// 클립보드 내용을 읽는다. 복사한 앱이 답할 때까지 기다리므로 메인 스레드에서 부르지 않는다.
+    nonisolated static func read(_ pasteboard: NSPasteboard, ignoreGenerated: Bool) -> Content? {
+        let types = pasteboard.types ?? []
+
+        if types.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) { return nil }
+        if types.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) { return nil }
+        if ignoreGenerated,
+           types.contains(NSPasteboard.PasteboardType("org.nspasteboard.AutoGeneratedType")) { return nil }
+
+        let declared = validatedSourceBundleID(pasteboard.string(forType: sourceType))
+        func content(_ item: ClipItem, png: Data? = nil) -> Content {
+            Content(item: item, png: png, declaredSourceID: declared)
+"""),
+    (r"""            var item = ClipItem(type: .file,
+                                text: urls.map(\.lastPathComponent).joined(separator: ", "),
+                                fileURLs: urls.map(\.absoluteString))
+            decorate(&item)
+            return item
+        }
+
+        if types.contains(.png) || types.contains(.tiff) {
+            // TIFF만 있으면 PNG로 바꾸는 데 5K 한 장에 0.2초 걸려 메인에서 하면 러너가 멈춘다. 바꾸기만 뒤에서 한다
+            if pasteboard.data(forType: .png) == nil, let tiff = pasteboard.data(forType: .tiff) {
+                Self.captureInBackground(tiff: tiff, bundleID: bundleID, appName: appName)
+                return nil
+            }
+            if let data = pngData() {
+                let hash = Self.sha256Hex(data)
+                guard let name = ClipboardStore.shared.storeImageData(data) else { return nil }
+                var item = ClipItem(type: .image, imageFileName: name, imageHash: hash)
+                decorate(&item)
+                return item
+            }
+""",
+     r"""            return content(ClipItem(type: .file,
+                                    text: urls.map(\.lastPathComponent).joined(separator: ", "),
+                                    fileURLs: urls.map(\.absoluteString)))
+        }
+
+        if types.contains(.png) || types.contains(.tiff), let png = pngData(pasteboard) {
+            return content(ClipItem(type: .image, imageHash: sha256Hex(png)), png: png)
+"""),
+    ("""        if let data = html, data.count > Self.htmlCaptureLimit { html = nil }
+""",
+     """        if let data = html, data.count > htmlCaptureLimit { html = nil }
+"""),
+    ("""            var item = ClipItem(type: type, text: string, rtfData: rtf, htmlData: html)
+            decorate(&item)
+            return item
+""",
+     """            return content(ClipItem(type: type, text: string, rtfData: rtf, htmlData: html))
+"""),
+    ("""            var item = ClipItem(type: .color, colorHex: color.usingColorSpace(.sRGB)?.hexString)
+            decorate(&item)
+            return item
+""",
+     """            return content(ClipItem(type: .color, colorHex: color.usingColorSpace(.sRGB)?.hexString))
+"""),
+    ("""    private func hasColorType(_ types: [NSPasteboard.PasteboardType]) -> Bool {
+        types.contains { $0.rawValue.localizedCaseInsensitiveContains("color") }
+    }
+
+    private static let convertQueue = DispatchQueue(label: "RunTime.clip.convert", qos: .userInitiated)
+
+    private static func captureInBackground(tiff: Data, bundleID: String?, appName: String?) {
+        convertQueue.async {
+            guard let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+            let hash = sha256Hex(png)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let name = ClipboardStore.shared.storeImageData(png) else { return }
+                    var item = ClipItem(type: .image, imageFileName: name, imageHash: hash)
+                    item.sourceBundleID = bundleID
+                    item.sourceAppName = appName
+                    ClipboardStore.shared.addCaptured(item)
+                }
+            }
+        }
+""",
+     """    private nonisolated static func hasColorType(_ types: [NSPasteboard.PasteboardType]) -> Bool {
+        types.contains { $0.rawValue.localizedCaseInsensitiveContains("color") }
+"""),
+    ("""    private func pngData() -> Data? {
+""",
+     """    private nonisolated static func pngData(_ pasteboard: NSPasteboard) -> Data? {
+"""),
+    ("""    private static func validatedSourceBundleID(_ raw: String?) -> String? {
+""",
+     """    private nonisolated static func validatedSourceBundleID(_ raw: String?) -> String? {
+"""),
+    ("""    private func isLink(_ s: String) -> Bool {
+""",
+     """    private nonisolated static func isLink(_ s: String) -> Bool {
+"""),
+    # 숨은 창의 orderOut도 창 서버까지 갔다 와 메인 스레드를 붙잡는다
+    ("""        window?.orderOut(nil)
+""",
+     """        // 숨은 창도 orderOut은 창 서버까지 갔다 와, 화면이 바뀌는 바쁜 때에 메인 스레드를 붙잡는다
+        if window?.isVisible == true { window?.orderOut(nil) }
+"""),
+    ("""    /// during login or a display change, so retry a few times before giving up, and put
+    /// the old registration back if the new one will not take.
+""",
+     """    /// during login or a display change, so retry a few times before giving up.
+"""),
 ]
 
 if __name__ == "__main__":

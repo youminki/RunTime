@@ -796,7 +796,10 @@ final class ClipboardStore: ObservableObject {
 
     private func load() {
         guard let data = try? Data(contentsOf: storeURL),
-              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else {
+            UnreadableFile.setAside(storeURL)
+            return
+        }
         history = snap.history
         pinboards = snap.pinboards
         selectFirst()

@@ -104,11 +104,21 @@ enum AccountFill {
         let change = pasteboard.changeCount
         AppController.shared.monitor.suppressUntilChangeCount = change
         guard let seconds else { return }
+        expiringChange = change
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             guard NSPasteboard.general.changeCount == change else { return }
             NSPasteboard.general.clearContents()
             AppController.shared.monitor.suppressUntilChangeCount = NSPasteboard.general.changeCount
         }
+    }
+
+    /// 시간이 지나면 지우기로 한 복사.
+    private static var expiringChange: Int?
+
+    /// 앱을 끌 때. 지우기를 기다리던 비밀번호와 넣던 중인 값을 클립보드에 남기지 않는다.
+    static func clearOnQuit() {
+        finish(generation)
+        if let change = expiringChange, NSPasteboard.general.changeCount == change { NSPasteboard.general.clearContents() }
     }
 
     /// 앱이 실제로 읽어 갈 때 값을 내준다. 읽었다는 것을 알아야 다음 값으로 바꿔도 앞 칸에 뒤 값이 들어가지 않는다.
@@ -140,6 +150,7 @@ enum AccountFill {
     private static func perform(_ steps: ArraySlice<Step>, generation run: Int, pid: pid_t, secureConfirmed: Bool) {
         guard run == generation else { return }
         guard let step = steps.first else { finish(run); return }
+        guard stillFront(pid, generation: run) else { return }
         let rest = steps.dropFirst()
         func next(after delay: TimeInterval, secure: Bool = secureConfirmed) {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -148,7 +159,7 @@ enum AccountFill {
         }
         switch step {
         case .paste(let text):
-            clearThenPaste(text, field: focusedField(pid: pid), generation: run) { next(after: 0.08) }
+            clearThenPaste(text, field: focusedField(pid: pid), generation: run, pid: pid) { next(after: 0.08) }
         case .password(let text):
             let field = focusedField(pid: pid)
             if field == .text || field == .multiline || field == .other {
@@ -156,7 +167,7 @@ enum AccountFill {
                 copyInstead(text, username: false, reason: "비밀번호 칸을 찾지 못해")
                 return
             }
-            clearThenPaste(text, field: field, generation: run) {
+            clearThenPaste(text, field: field, generation: run, pid: pid) {
                 // 붙여넣기를 막는 사이트는 값이 그대로다. 길이가 다르면 멈추고 알린다 (↩로 틀린 비밀번호를 보내지 않는다)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                     guard run == generation else { return }
@@ -180,22 +191,32 @@ enum AccountFill {
         }
     }
 
+    /// 키는 맨 앞 앱으로 간다. 넣는 사이 다른 앱이 앞으로 왔으면 비밀번호가 그쪽에 들어가지 않게 멈춘다.
+    private static func stillFront(_ pid: pid_t, generation run: Int) -> Bool {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return true }
+        finish(run)
+        AccountCapture.notify("다른 앱으로 바뀌어 넣기를 멈췄습니다", symbol: "exclamationmark.triangle.fill")
+        return false
+    }
+
     /// 칸에 이미 글이 있으면 지우고 붙인다. ⌘A로 칸 안을 모두 고른 뒤 붙이면 고른 글이 바뀐다.
     /// 한 줄 입력칸과 비밀번호 칸에서만 한다. 여러 줄 편집기나 알 수 없는 곳에서 ⌘A를 누르면 문서 전체가 바뀔 수 있다.
-    private static func clearThenPaste(_ text: String, field: FieldKind, generation run: Int, then: @escaping @MainActor () -> Void) {
+    private static func clearThenPaste(_ text: String, field: FieldKind, generation run: Int, pid: pid_t,
+                                       then: @escaping @MainActor () -> Void) {
         guard field == .text || field == .secure else {
-            paste(text, generation: run, then: then)
+            paste(text, generation: run, pid: pid, then: then)
             return
         }
         press(kVK_ANSI_A, flags: .maskCommand)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             guard run == generation else { return }
-            paste(text, generation: run, then: then)
+            paste(text, generation: run, pid: pid, then: then)
         }
     }
 
     /// 붙이고 앱이 읽어 가기를 기다린다. 1.5초 안에 읽지 않으면 멈춘다. 늦게 읽으면 다음 값이 들어갈 수 있다.
-    private static func paste(_ text: String, generation run: Int, then: @escaping @MainActor () -> Void) {
+    private static func paste(_ text: String, generation run: Int, pid: pid_t, then: @escaping @MainActor () -> Void) {
+        guard stillFront(pid, generation: run) else { return }
         var settled = false
         writeLazily(text) {
             guard !settled, run == generation else { return }
