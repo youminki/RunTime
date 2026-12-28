@@ -80,6 +80,11 @@ RunTime(옛 이름 TokenCat)을 만들면서 정한 설계, 잰 숫자, 겪은 �
   고른 펫만 내려받는다. 시트에서 서 있기·달리기·슬픔·기다리기 줄을 잘라 각각 선 자세·달리기·지침·잠에 쓰고,
   손 흔들기 줄은 하트·노래·춤·반짝 장난에 쓴다. 손 흔들기를 쓰기 전에 받은 펫은 지우고 다시 받으면 생긴다.
   펫은 사용자가 올린 팬아트라 앱에 싣지 않는다.
+  - 줄을 규격과 다르게 쓴 시트가 많아 `SheetLoop`이 이어지는 장면만 골라 되풀이한다. 앉았다 일어나기, 불꽃, 쓰러지는 장면을 거른다.
+  - 오른쪽 달리기 줄도 왼쪽을 보게 그린 시트는 `RunFacing`이 가려 뒤집는다. 두 줄이 같은 쪽을 볼 때만, 확실할 때만 뒤집는다.
+    두 줄을 통째로 맞바꿔 그린 시트는 가리지 못해 사용자가 "좌우 뒤집기"로 고친다.
+  - 가중치는 `--petdex-extract`로 자른 시트로 다시 배운다. 거울상인 시트 557장으로 배웠고, 배우지 않은 시트에서 511장(92%)을 맞혔다.
+    `cd Sources/GameCore && swiftc -Ounchecked -parse-as-library RunFacing.swift RunFacingWeights.swift ../../scripts/train-facing.swift -o /tmp/train-facing && /tmp/train-facing RunFacingWeights.swift <자른 폴더들이 든 폴더>`
 - 개인 팩: `Sources/RunTime/LocalPack/`(.gitignore)에 `LocalRunnerPack`을 따르는 러너를 두면 그 Mac에서 빌드한
   앱에만 더해진다. 그림 러너의 프레임은 `Sources/RunTime/Assets/LocalPack/`(역시 .gitignore)에 두면 앱 번들에 함께
   들어간다. 저작권이 있는 캐릭터를 공개 저장소에 싣지 않고 개인적으로 쓰는 경우를 위한 연결 고리다.
@@ -383,6 +388,8 @@ Claude Code는 macOS에서 OAuth 토큰을 키체인 항목 `Claude Code-credent
 | `--pet-watch [초]` | 펫 폴더 지켜보기를 돌려 새 펫이 등록되는지 출력 |
 | `--petdex-names [묶음 수]` | Petdex 목록을 받고 공식 이름표에 없는 이름을 Claude로 다듬어 바뀐 이름을 출력 |
 | `--pet-import [폴더 또는 zip]` | `~/.codex/pets`·`~/.petdex/pets`에서 찾은 펫을 적고, 경로를 주면 가져오기 |
+| `--soak-check [분]` | 메뉴바 러너와 꺼낸 펫을 오래(안 주면 10분) 돌리며 메모리·CPU, 화면 밖으로 나감, 멈춤을 잼. 릴리스 빌드로 잰다 |
+| `--pet-loops <out.png> [자른 폴더들이 든 폴더]` | 펫마다 되풀이하는 장면과 쓰지 않는 줄, 거꾸로 달리는 시트인지 적고 상태별 모습을 그림. 폴더를 안 주면 받아 둔 펫 |
 | `--petdex-extract <시트.png> <폴더>` | Petdex 시트를 러너 프레임(서 있기·달리기·점프·생각 등)으로 잘라 저장 |
 | `--menubar-audit <폴더> [화면 배율] [메뉴바 높이] [크기 배율]` | 메뉴바 칸에서 잘림, 키, 어두운 윤곽을 `report.tsv`와 시트로 저장 |
 | `--stage-shots <폴더> [러너 id 또는 sheet:<자른 폴더>] [트랙,...]` | 상태와 사용량 반응마다 무대 장면과 메뉴바 프레임을 PNG로 저장 |

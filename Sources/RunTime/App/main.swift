@@ -597,7 +597,8 @@ if let index = CommandLine.arguments.firstIndex(of: "--pet-loops") {
             if SheetFrames.skips(folder, row: row) { return "\(row) 안 씀" }
             return used.steps == Array(0..<all) ? nil : "\(row) \(used.steps)"
         }
-        print(name + ": " + (rows.isEmpty ? "그린 그대로" : rows.joined(separator: ", ")))
+        print(name + ": " + (rows.isEmpty ? "그린 그대로" : rows.joined(separator: ", "))
+            + (SheetFrames.runsBackward(folder) ? " · 왼쪽을 보고 달림" : ""))
         return (name, FittedRig(rig))
     }
     do {
@@ -885,6 +886,17 @@ if let index = CommandLine.arguments.firstIndex(of: "--desktop-pet-check") {
     app.setActivationPolicy(.accessory)
     let file = URL(fileURLWithPath: CommandLine.arguments.dropFirst(index + 1).first ?? "desktop-pet.png")
     DesktopPetCheck.run(to: file) { ok in
+        print(ok ? "모두 통과" : "실패")
+        exit(ok ? 0 : 1)
+    }
+    app.run()
+}
+
+// 오래 켜 두기 점검 (`--soak-check [분]`, 안 주면 10분)
+if let index = CommandLine.arguments.firstIndex(of: "--soak-check") {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    SoakCheck.run(minutes: CommandLine.arguments.dropFirst(index + 1).first.flatMap(Double.init) ?? 10) { ok in
         print(ok ? "모두 통과" : "실패")
         exit(ok ? 0 : 1)
     }
