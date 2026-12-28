@@ -2,6 +2,7 @@ import AppKit
 import WindowKit
 import Carbon.HIToolbox
 import Combine
+import GameCore
 import UsageCore
 
 /// 화면 위로 꺼낸 펫. 늘 위에 뜬 투명한 창에서 화면 네 모서리(바닥·오른쪽 벽·천장·왼쪽 벽)를 따라 걷는다.
@@ -306,10 +307,13 @@ final class DesktopPet {
         panel.contentView = view
         self.panel = panel
         self.view = view
+        awayPin = nil
+        pinScreens = Self.screenLayout
         // 놓아 둔 자리가 있으면 그 자리에, 아니면 지금 화면 오른쪽 위에서 톡 떨어지며 나온다
         if modeProvider() == .pinned, let spot = pinnedProvider(), NSScreen.screens.contains(where: { $0.frame.contains(spot) }) {
             moveHome(to: spot)
             free = clampedPin(spot)
+            if free != spot { awayPin = spot }
             settling = false
         } else {
             homeID = NSScreen.main.flatMap(Self.id(of:))
@@ -335,7 +339,11 @@ final class DesktopPet {
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
             self?.homeReadAt = .distantPast
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.followFullScreen() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                // 전체 화면 앱에 가려 숨은 동안에는 프레임이 돌지 않아 여기서도 맞춘다
+                self?.followScreens()
+                self?.followFullScreen()
+            }
         }
         // 화면이 잠들거나 잠긴 동안에는 그리지 않는다
         let workspace = NSWorkspace.shared.notificationCenter
@@ -437,18 +445,13 @@ final class DesktopPet {
 
     /// 머무는 발 자리를 지금 화면 안으로 넣는다. 몸이 화면 밖으로 잘리거나 빠진 모니터에 남지 않게 한다.
     private func clampedPin(_ spot: CGPoint) -> CGPoint {
-        let a = homeArea
-        let top = max(a.minY, a.maxY - max(20, bodyOnScreen.height))
-        return CGPoint(min(max(spot.x, a.minX + edgeMargin), max(a.minX + edgeMargin, a.maxX - edgeMargin)),
-                       min(max(spot.y, a.minY), top))
+        PetPin.clamp(spot, to: homeArea, margin: edgeMargin, height: bodyOnScreen.height)
     }
 
     /// 점이 든 화면(없으면 가장 가까운 화면)을 살 곳으로 삼는다.
     private func moveHome(to point: CGPoint) {
-        func distance(_ rect: NSRect) -> CGFloat {
-            hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
-        }
-        if let screen = NSScreen.screens.min(by: { distance($0.frame) < distance($1.frame) }) { homeID = Self.id(of: screen) }
+        let screens = NSScreen.screens
+        if let index = PetPin.screen(for: point, in: screens.map(\.frame)) { homeID = Self.id(of: screens[index]) }
         refreshHome()
     }
     private var perimeter: CGFloat { 2 * (area.width + area.height) }
@@ -650,7 +653,7 @@ final class DesktopPet {
         moveHome(to: free)
         let spot = clampedPin(free)
         self.free = spot
-        onPin(spot)
+        pin(spot)
     }
 
     /// 오른쪽 클릭 옵션 창. 떠 있는 동안 펫은 멈추고, 다시 오른쪽 클릭하면 닫는다.
@@ -752,7 +755,7 @@ final class DesktopPet {
         if modeProvider() == .pinned {
             let spot = clampedPin(CGPoint(homeArea.midX, homeArea.minY))
             free = spot
-            onPin(spot)
+            pin(spot)
         } else {
             place(along: homeArea.width / 2, heading: heading)
         }
@@ -761,11 +764,45 @@ final class DesktopPet {
         followFullScreen()
     }
 
+    /// 모니터가 빠지거나 해상도가 바뀌어 잠시 비켜난, 본래 머물던 자리.
+    private var awayPin: CGPoint?
+
+    /// 머무는 자리를 마지막으로 맞춘 화면 구성.
+    private var pinScreens: [PetPin.Screen] = []
+
+    private static var screenLayout: [PetPin.Screen] {
+        NSScreen.screens.map { PetPin.Screen(frame: $0.frame, area: $0.visibleFrame) }
+    }
+
+    /// 살던 화면을 다시 읽고 머무는 자리를 맞춘다. 저장한 자리는 두었다가 모니터를 다시 꽂으면 그 자리로 돌려보낸다.
+    private func followScreens() {
+        refreshHome()
+        guard drag == nil, !settling, modeProvider() == .pinned, let spot = free else { return }
+        let screens = NSScreen.screens, layout = Self.screenLayout
+        // 몸짓마다 몸 크기가 달라져, 구성이 그대로면 안으로 밀기만 하고 되돌리지 않는다 (가장자리에서 떨지 않게)
+        guard layout != pinScreens, let home = screens.firstIndex(where: { Self.id(of: $0) == homeID }) else {
+            let inside = clampedPin(spot)
+            if inside != spot { free = inside }
+            return
+        }
+        pinScreens = layout
+        let place = PetPin.place(spot: spot, away: awayPin, screens: layout, home: home, margin: edgeMargin, height: bodyOnScreen.height)
+        homeID = Self.id(of: screens[place.screen])
+        refreshHome()
+        free = place.spot
+        awayPin = place.away
+    }
+
+    private func pin(_ spot: CGPoint) {
+        awayPin = nil
+        onPin(spot)
+    }
+
     /// 방향키로 옮기다 만 머무는 자리를 저장한다.
     private func savePinIfMoved() {
         guard pinDirty, let free else { return }
         pinDirty = false
-        onPin(free)
+        pin(free)
     }
 
     fileprivate func choose(_ mode: Mode) {
@@ -780,7 +817,7 @@ final class DesktopPet {
             free = feet
             lift = 0
             settling = false
-            onPin(feet)
+            pin(feet)
         case .floor:
             if free == nil, edge != .bottom { dropOff() }
         case .roam:
@@ -801,12 +838,7 @@ final class DesktopPet {
         lastTick = now
         if now.timeIntervalSince(homeReadAt) >= 1 {
             homeReadAt = now
-            refreshHome()
-            // 모니터를 빼거나 해상도가 바뀌면 머무는 자리가 화면 밖에 남는다
-            if drag == nil, !settling, modeProvider() == .pinned, let spot = free {
-                let inside = clampedPin(spot)
-                if inside != spot { free = inside; onPin(inside) }
-            }
+            followScreens()
         }
         // 전역 단축키는 보조키를 먼저 떼면 놓임 알림이 안 올 수 있어 실제 키 상태로 한 번 더 본다
         if held.left || held.right || held.up || held.down, !panelHasKeys {
@@ -837,13 +869,14 @@ final class DesktopPet {
                 let before = spot.x
                 spot = clampedPin(CGPoint(spot.x + x * 150 * dt, spot.y + y * 150 * dt))
                 free = spot
+                awayPin = nil
                 pinDirty = true
                 // 끝에 막혀 못 간 만큼은 걷지 않은 것으로 센다. 동료가 제자리에서 계속 뒤처지지 않게 한다
                 velocity = (spot.x - before) / max(dt, 0.001)
                 if x != 0 { heading = x }
             } else if pinDirty {
                 pinDirty = false
-                onPin(spot)
+                pin(spot)
             }
             if lift > 0 || liftSpeed > 0 {
                 liftSpeed -= 1500 * dt
@@ -862,7 +895,8 @@ final class DesktopPet {
                     settling = false
                     let spot = clampedPin(CGPoint(falling.x, a.minY))
                     free = spot
-                    onPin(spot)
+                    // 두었던 모니터가 빠져 있어 새로 나온 것이면 저장한 자리를 덮지 않는다
+                    if let saved = pinnedProvider() { awayPin = saved } else { pin(spot) }
                 }
                 along = falling.x - a.minX
                 if dropHeight > 30 {
