@@ -179,7 +179,9 @@ final class DesignCompareModel: ObservableObject {
                     let at = record.lastModified.flatMap { ISO8601DateFormatter().date(from: $0) } ?? record.syncedAt
                     let menus = Set(sync.source(fileKey)?.menus ?? [])
                     let scoped = record.screens.values.filter(include)
-                    let fresh = !scoped.isEmpty && (menus.isEmpty || (path != nil && scoped.allSatisfy { menus.contains($0.menuPath) }))
+                    // 메뉴만 새로 받은 화면은 파일 버전보다 새것이라, 옛 버전 번호로 견주면 변경과 그림이 어긋난다
+                    let sameVersion = scoped.allSatisfy { record.version(of: $0.frameID) == record.version }
+                    let fresh = sameVersion && !scoped.isEmpty && (menus.isEmpty || (path != nil && scoped.allSatisfy { menus.contains($0.menuPath) }))
                     if at >= before.createdAt && fresh { recorded = (snapshot, FigmaAPI.FileVersion(id: snapshot.version, createdAt: at)) }
                     // 메뉴만 가져오면 파일 확인 시각은 그대로라, 고른 범위 화면을 가장 늦게 확인한 때를 쓴다
                     checkedAt = scoped.compactMap { record.checkedAt[$0.frameID] }.max() ?? record.syncedAt

@@ -154,7 +154,8 @@ public enum DesignCompare {
         func phase(_ from: ScreenSnapshot?, _ to: ScreenSnapshot?) -> DesignEvent.Phase {
             if from.map(state) == .done { return .afterDone }
             if to.map(state) == .done { return from == nil ? .afterDone : .completed }
-            return .working
+            // 지운 화면은 지우기 전 상태로 본다. 상태 표시를 쓰지 않는 화면은 작업 중이 아니라 모름이다
+            return (to ?? from).map(state) == .unknown ? .unmarked : .working
         }
         func make(_ kind: DesignEvent.Kind, _ screen: ScreenSnapshot, _ changes: [SpecChange], from: ScreenSnapshot?, to: ScreenSnapshot?) -> DesignEvent {
             var event = DesignEvent(fileKey: fileKey, fileName: fileName, frameID: screen.frameID, screenID: screen.screenID, title: screen.title,
@@ -166,13 +167,14 @@ public enum DesignCompare {
         }
 
         var found: [DesignEvent] = []
-        var gone = old.filter { !newFrames.contains($0.frameID) }
+        let gone = old.filter { !newFrames.contains($0.frameID) }.sorted { $0.frameID < $1.frameID }
+        let partners = SpecDiff.partners(of: new.filter { oldByFrame[$0.frameID] == nil }, in: gone)
+        let replaced = Set(partners.values.map(\.frameID))
         for screen in new.sorted(by: { ($0.menuPath, $0.screenID, $0.frameID) < ($1.menuPath, $1.screenID, $1.frameID) }) {
             if let previous = oldByFrame[screen.frameID] {
                 let changes = SpecDiff.changes(from: previous, to: screen)
                 if !changes.isEmpty { found.append(make(.changed, screen, changes, from: previous, to: screen)) }
-            } else if let index = gone.firstIndex(where: { $0.screenID == screen.screenID }) {
-                let previous = gone.remove(at: index)
+            } else if let previous = partners[screen.frameID] {
                 var event = make(.replaced, screen, SpecDiff.changes(from: previous, to: screen), from: previous, to: screen)
                 event.beforeFrameID = previous.frameID
                 event.note = previous.frameName
@@ -181,20 +183,20 @@ public enum DesignCompare {
                 found.append(make(.added, screen, [], from: nil, to: screen))
             }
         }
-        for screen in gone { found.append(make(.removed, screen, [], from: screen, to: nil)) }
+        for screen in gone where !replaced.contains(screen.frameID) { found.append(make(.removed, screen, [], from: screen, to: nil)) }
 
         // 이력 표는 날짜 칸으로 두 날짜 사이 줄만 고른다. 앞 버전에 이미 있던 줄은 뺀다
         let format = DateFormatter()
         format.calendar = Calendar(identifier: .gregorian)
         format.dateFormat = "yyyy-MM-dd"
         let start = format.string(from: beforeDate), end = format.string(from: afterDate)
-        let known = Dictionary(grouping: before.allChangelog, by: \.key)
         // 메뉴 하나만 받았으면 다른 메뉴 이름을 몰라 그 메뉴 이력을 페이지 이력으로 잘못 넣는다. 아는 경로를 모두 쓴다
         let paths = Set(after.allScreens.map(\.menuPath)).union(knownPaths)
         let watched = Set(new.map(\.menuPath))
         let watchedIDs = Set(new.map(\.screenID))
-        for entry in after.allChangelog.sorted(by: { ($0.date, $0.order) < ($1.date, $1.order) })
-        where entry.date >= start && entry.date <= end && entry.previous(in: known) == nil {
+        let entries = after.allChangelog.sorted { ($0.date, $0.order) < ($1.date, $1.order) }
+        for (entry, previous) in zip(entries, ChangelogEntry.previous(of: entries, in: before.allChangelog))
+        where entry.date >= start && entry.date <= end && previous == nil {
             let named = entry.menus(in: paths)
             let ids = entry.screenIDs
             // 메뉴나 화면 ID를 적은 줄은 그것으로, 아무것도 적지 않은 줄은 보는 화면이 있는 페이지의 줄이면 넣는다

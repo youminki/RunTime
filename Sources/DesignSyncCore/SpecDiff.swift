@@ -46,6 +46,27 @@ public struct SpecChange: Codable, Equatable, Hashable, Sendable {
 }
 
 public enum SpecDiff {
+    /// 새 프레임마다 화면 ID가 같은 옛 프레임. 한 화면 ID를 상태별로 여러 프레임이 쓰면(`목록`, `목록 - 빈 상태`)
+    /// 제목과 프레임 이름이 맞는 짝을 먼저 모두 잇고 나머지를 차례로 잇는다. 열쇠는 새 프레임 ID.
+    static func partners(of screens: [ScreenSnapshot], in gone: [ScreenSnapshot]) -> [String: ScreenSnapshot] {
+        let rules: [(ScreenSnapshot, ScreenSnapshot) -> Bool] = [
+            { $0.title == $1.title && $0.frameName == $1.frameName },
+            { $0.title == $1.title },
+            { _, _ in true },
+        ]
+        var result: [String: ScreenSnapshot] = [:]
+        var used = Set<String>()
+        for rule in rules {
+            for screen in screens where result[screen.frameID] == nil {
+                guard let old = gone.first(where: { $0.screenID == screen.screenID && !used.contains($0.frameID) && rule(screen, $0) })
+                else { continue }
+                used.insert(old.frameID)
+                result[screen.frameID] = old
+            }
+        }
+        return result
+    }
+
     /// 같은 항목으로 볼 최소 유사도. 문장 절반이 바뀌어도 같은 항목의 수정으로 본다.
     static let sameItemSimilarity = 0.45
 

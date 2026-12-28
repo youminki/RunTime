@@ -113,7 +113,9 @@ public enum DesignSyncEngine {
                 progress("\(info.name): 페이지 살펴보는 중 \(index + 1)/\(batch.count)")
                 let outline = try FigmaAPI.parseNodes(await transport(
                     FigmaAPI.outlineRequest(fileKey: source.fileKey, pageIDs: [page.id], version: info.version, token: token)))
-                if let node = outline[page.id] { candidates += FigmaAPI.candidates(in: node, pageID: page.id) }
+                // 뼈대가 오지 않은 페이지를 넘기면 그 화면과 이력이 지워진 것으로 남으므로, 멈추고 다음에 다시 받는다
+                guard let node = outline[page.id] else { throw FigmaAPI.Failure.malformed }
+                candidates += FigmaAPI.candidates(in: node, pageID: page.id)
                 outlined.append(page)
             }
         }
@@ -130,7 +132,9 @@ public enum DesignSyncEngine {
 
         // 링크로 고른 화면이 있으면 그 화면이 있는 페이지만 살펴본 것으로 친다. 다른 페이지의 화면은 그대로 둔다
         let found = located(scoped, in: candidates)
-        let watchedPages = scoped.isEmpty ? Set(outlined.map(\.id)) : Set(found.values)
+        // 전체를 받을 때 파일에서 없어진 페이지는 살펴본 것으로 쳐서 그 화면을 삭제로 남긴다
+        let deletedPages = Set(known?.screens.values.map(\.pageID) ?? []).subtracting(info.pages.map(\.id))
+        let watchedPages = scoped.isEmpty ? Set(outlined.map(\.id)).union(deletedPages) : Set(found.values)
         let pageScreens = candidates.filter { !$0.isChangelog && watchedPages.contains($0.pageID) }
         let screenCandidates = scoped.isEmpty ? pageScreens : pageScreens.filter { FigmaAPI.covers(scoped, $0) }
         let screenIDs = screenCandidates.map(\.id)
@@ -201,7 +205,8 @@ public enum DesignSyncEngine {
             progress("\(info.name): 메뉴 페이지 살펴보는 중 \(index + 1)/\(pages.count)")
             let outline = try FigmaAPI.parseNodes(await transport(
                 FigmaAPI.outlineRequest(fileKey: source.fileKey, pageIDs: [page.id], version: info.version, token: token)))
-            if let node = outline[page.id] { candidates += FigmaAPI.candidates(in: node, pageID: page.id) }
+            guard let node = outline[page.id] else { throw FigmaAPI.Failure.malformed }
+            candidates += FigmaAPI.candidates(in: node, pageID: page.id)
         }
         let pageScreens = candidates.filter { !$0.isChangelog }
         let wanted = known.candidatesToFetch(pageScreens.map(\.id), menus: Set(targets.map(\.menuPath)))

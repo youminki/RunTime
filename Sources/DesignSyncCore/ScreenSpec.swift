@@ -135,13 +135,33 @@ public struct ChangelogEntry: Codable, Equatable, Hashable, Sendable {
             .filter { seen.insert($0).inserted }
     }
 
-    var key: String { "\(pageID)|\(version ?? "")|\(date)|\(order)" }
+    /// 순번을 뺀 자리. 순번은 줄을 위에 끼우면 밀린다.
+    private var slot: String { "\(pageID)|\(version ?? "")|\(date)" }
 
-    /// 앞서 받은 줄 가운데 이 줄과 같은 줄. 한 페이지에 이력 표 프레임이 여럿이면 순번을 프레임마다 0부터 세어
-    /// 다른 줄이 같은 키를 갖는다. 글이 같은 줄을 먼저, 없으면 같은 프레임의 줄을 고른다 (프레임을 모르는 옛 기록은 같은 프레임으로 본다).
-    func previous(in known: [String: [ChangelogEntry]]) -> ChangelogEntry? {
-        guard let list = known[key] else { return nil }
-        return list.first { $0.text == text } ?? list.first { $0.frameID == nil || frameID == nil || $0.frameID == frameID }
+    /// `entries`의 줄마다 앞서 받은 줄(`known`) 가운데 같은 줄. 새 줄이면 nil.
+    /// 글이 같은 줄을 먼저 모두 짝지은 뒤, 남은 줄끼리 순번과 프레임으로 고친 줄을 찾는다.
+    /// 한 페이지에 이력 표 프레임이 여럿이면 순번을 프레임마다 0부터 센다 (프레임을 모르는 옛 기록은 같은 프레임으로 본다).
+    static func previous(of entries: [ChangelogEntry], in known: [ChangelogEntry]) -> [ChangelogEntry?] {
+        let slots = Dictionary(grouping: known.indices, by: { known[$0].slot })
+        var used = Set<Int>()
+        var result = [ChangelogEntry?](repeating: nil, count: entries.count)
+        for (index, entry) in entries.enumerated() {
+            let same = (slots[entry.slot] ?? []).filter { known[$0].text == entry.text }
+            guard let hit = same.first(where: { !used.contains($0) }) ?? same.first else { continue }
+            used.insert(hit)
+            result[index] = known[hit]
+        }
+        for (index, entry) in entries.enumerated() where result[index] == nil {
+            let hit = (slots[entry.slot] ?? []).first { candidate in
+                let old = known[candidate]
+                return !used.contains(candidate) && old.order == entry.order
+                    && (old.frameID == nil || entry.frameID == nil || old.frameID == entry.frameID)
+            }
+            guard let hit else { continue }
+            used.insert(hit)
+            result[index] = known[hit]
+        }
+        return result
     }
 
     /// 이름이 같은 마디 → 한쪽이 다른 쪽을 품는 마디 → 비슷한 마디 순으로, 앞 단계에서 찾으면 뒤는 보지 않는다.

@@ -104,11 +104,20 @@ import Testing
             ChangelogEntry(pageID: "p1", pageName: "주문", version: "1.0", date: "2026-10-01", text: text, frameID: frame)
         }
         // 프레임마다 0부터 세어 두 표의 줄이 같은 키를 갖는다
-        let known = Dictionary(grouping: [row("1:5", "앞 표"), row("9:2", "뒤 표")], by: \.key)
-        #expect(row("9:2", "뒤 표").previous(in: known)?.frameID == "9:2")          // 그대로면 바뀐 게 없다
-        #expect(row("9:2", "뒤 표 고침").previous(in: known)?.text == "뒤 표")     // 고치면 같은 프레임 줄과 견준다
-        #expect(row("5:5", "새 표").previous(in: known) == nil)                    // 다른 프레임의 새 줄
-        #expect(row("5:5", "새 표").previous(in: Dictionary(grouping: [row(nil, "옛 기록")], by: \.key))?.text == "옛 기록")
+        let known = [row("1:5", "앞 표"), row("9:2", "뒤 표")]
+        let previous = { (entry: ChangelogEntry, known: [ChangelogEntry]) in ChangelogEntry.previous(of: [entry], in: known)[0] }
+        #expect(previous(row("9:2", "뒤 표"), known)?.frameID == "9:2")          // 그대로면 바뀐 게 없다
+        #expect(previous(row("9:2", "뒤 표 고침"), known)?.text == "뒤 표")     // 고치면 같은 프레임 줄과 견준다
+        #expect(previous(row("5:5", "새 표"), known) == nil)                    // 다른 프레임의 새 줄
+        #expect(previous(row("5:5", "새 표"), [row(nil, "옛 기록")])?.text == "옛 기록")
+    }
+
+    @Test func rowInsertedAboveIsTheOnlyNewOne() {
+        let row = { (order: Int, text: String) in
+            ChangelogEntry(pageID: "p1", pageName: "주문", version: "1.0", date: "2026-10-01", order: order, text: text, frameID: "1:5")
+        }
+        let previous = ChangelogEntry.previous(of: [row(0, "새 줄"), row(1, "가"), row(2, "나")], in: [row(0, "가"), row(1, "나")])
+        #expect(previous.map { $0?.text } == [nil, "가", "나"])
     }
 }
 
@@ -214,5 +223,22 @@ import Testing
         #expect(FigmaAPI.isSkippedPage("bak"))
         #expect(!FigmaAPI.isSkippedPage("상품 관리"))
         #expect(!FigmaAPI.isSkippedPage("주문 관리 (10/19 수정)"))
+    }
+}
+
+@Suite struct ScreenPartnerTests {
+    @Test func framesSharingAScreenIDPairByName() {
+        let screen = { (frame: String, title: String) in ScreenSnapshot(frameID: frame, frameName: title, screenID: "A", title: title) }
+        let partners = SpecDiff.partners(of: [screen("3", "목록 - 빈 상태"), screen("4", "목록")],
+                                         in: [screen("1", "목록"), screen("2", "목록 - 빈 상태")])
+        #expect(partners.mapValues(\.frameID) == ["3": "2", "4": "1"])
+        // 이름이 바뀐 화면은 남은 짝과 잇고, 옛 프레임 하나를 두 번 쓰지 않는다
+        let renamed = SpecDiff.partners(of: [screen("3", "새 이름"), screen("4", "목록")], in: [screen("1", "목록")])
+        #expect(renamed.mapValues(\.frameID) == ["4": "1"])
+    }
+
+    @Test func componentTalliesAreNotMergedAway() {
+        let added = { SpecChange(layer: .component, op: .added, label: "컴포넌트 추가", after: $0) }
+        #expect(ClaudePrompt.merged([added("button 1"), added("input 2")]).compactMap(\.after) == ["button 1", "input 2"])
     }
 }

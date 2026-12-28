@@ -108,8 +108,10 @@ public enum ClaudePrompt {
     public static func merged(_ changes: [SpecChange]) -> [SpecChange] {
         var order: [String] = []
         var groups: [String: [SpecChange]] = [:]
-        for change in changes {
-            let id = change.layer.rawValue + "|" + (change.nodeID ?? change.label)
+        for (index, change) in changes.enumerated() {
+            // 컴포넌트 추가·삭제는 이름별 개수를 모은 줄이라 라벨이 같아도 다른 변경이다
+            let summary = change.layer == .component && change.nodeID == nil
+            let id = change.layer.rawValue + "|" + (change.nodeID ?? change.label) + (summary ? "|\(index)" : "")
             if groups[id] == nil { order.append(id) }
             groups[id, default: []].append(change)
         }

@@ -6,6 +6,8 @@ import Testing
 private final class FakeFigma: @unchecked Sendable {
     var lastModified = "2026-10-20T01:00:00Z"
     var pages: [FigmaNode] = []
+    /// 뼈대를 null로 돌려줄 페이지.
+    var missing: Set<String> = []
     private(set) var requests: [String] = []
     private let lock = NSLock()
 
@@ -16,7 +18,7 @@ private final class FakeFigma: @unchecked Sendable {
         let ids = query.first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
         if url.path.hasSuffix("/nodes") {
             var nodes: [String: Any] = [:]
-            for id in ids { nodes[id] = find(id).map { ["document": json($0)] } ?? NSNull() }
+            for id in ids { nodes[id] = (missing.contains(id) ? nil : find(id)).map { ["document": json($0)] } ?? NSNull() }
             return try JSONSerialization.data(withJSONObject: ["nodes": nodes])
         }
         let document: [String: Any] = ["id": "0:0", "name": "Document", "type": "DOCUMENT",
@@ -55,6 +57,35 @@ private final class FakeFigma: @unchecked Sendable {
             Spec.section("3:1", "설정_v0.4", [Spec.screen("10:1", screenID: "SC-SET-001", items: items),
                                               Spec.frame("3:9", "상태 화면", height: 1080, [Spec.text("3:10", "빈 목록")])]),
         ])
+    }
+
+    @Test func missingOutlineStopsInsteadOfDeleting() async throws {
+        let figma = FakeFigma()
+        figma.pages = [page(items: [("1", "검색")])]
+        figma.missing = ["1:1"]
+        await #expect(throws: FigmaAPI.Failure.malformed) {
+            _ = try await DesignSyncEngine.run(source: DesignSource(fileKey: "Demo"), token: "t", known: nil, transport: figma.transport)
+        }
+    }
+
+    @Test func deletedPageRemovesItsScreens() async throws {
+        let figma = FakeFigma()
+        figma.pages = [page(items: [("1", "검색")]), Spec.page("1:2", "주문", [
+            Spec.section("4:1", "주문", [Spec.screen("20:1", screenID: "SC-ORD-001", items: [("1", "목록")])]),
+        ])]
+        let source = DesignSource(fileKey: "Demo")
+        var history = DesignHistory()
+        guard case .captured(let first) = try await DesignSyncEngine.run(source: source, token: "t", known: nil, transport: figma.transport)
+        else { Issue.record("처음에는 받아야 한다"); return }
+        history.record(first, at: Date(timeIntervalSince1970: 1_790_000_000))
+        figma.pages.removeLast()
+        figma.lastModified = "2026-10-21T01:00:00Z"
+        guard case .captured(let second) = try await DesignSyncEngine.run(source: source, token: "t", known: history.files["Demo"],
+                                                                         transport: figma.transport)
+        else { Issue.record("바뀐 파일은 받아야 한다"); return }
+        let events = history.record(second, at: Date(timeIntervalSince1970: 1_790_100_000))
+        #expect(events.map(\.kind) == [.removed])
+        #expect(history.files["Demo"]?.screens.values.map(\.screenID) == ["SC-SET-001"])
     }
 
     @Test func capturesScreensAndSkipsUnchangedFile() async throws {
