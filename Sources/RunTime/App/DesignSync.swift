@@ -211,7 +211,21 @@ final class DesignSync: ObservableObject {
     /// 기록 파일을 읽지 못했으면 덮어쓰지 않게 저장을 막는다.
     private(set) var loadError: String?
     /// 기록 파일을 뒤에서 읽는 중. 이 동안 가져오면 모든 화면이 새 화면으로 잡혀 받지 않는다.
-    private(set) var loading = false
+    @Published private(set) var loading = false
+    /// 창이 닫혀 있어 기록을 메모리에서 내려놓은 상태. 이 동안은 `loading`도 켜져 있어 가져오기와 저장이 막힌다.
+    private var parked = false
+    /// 기록을 보는 창이 열려 있는지.
+    private var wanted = false
+    private var parkWork: DispatchWorkItem?
+    /// 저장을 맡긴 횟수와 마지막으로 파일에 쓴 차례. 다르면 메모리의 기록이 유일한 값이라 내려놓지 않는다.
+    private var saveCount = 0
+    private var savedCount = 0
+    /// 기록을 읽는 동안 들어온 일. 빈 기록을 고치면 읽은 기록이 덮어 사라지므로 읽은 뒤에 한다.
+    private var waiting: [() -> Void] = []
+    /// 링크를 더하는 중인 수. 답을 기다리는 사이 기록을 내려놓지 않는다.
+    private var linking = 0
+    /// 내려놓은 동안 메뉴바에 보일 확인 안 한 변경 수.
+    private static let parkedUnseenKey = "design.parkedUnseen"
 
     let settings = DesignSyncSettings.shared
     private var timer: Timer?
@@ -246,16 +260,91 @@ final class DesignSync: ObservableObject {
             finishLoading(Result { try DesignHistoryFile.load() })
             return
         }
-        // 기록이 수십 MB라 메인에서 읽으면 앱을 켤 때 1초쯤 멈춘다. 화면 자리는 떼어 자리 파일에 둔다
         loading = true
-        Task.detached(priority: .userInitiated) { [weak self] in
+        // 저절로 받는 프로젝트가 없으면 창을 열 때까지 읽지 않는다. 메뉴바 숫자는 지난번에 적어 둔 값을 쓴다
+        if automaticCount == 0, UserDefaults.standard.object(forKey: Self.parkedUnseenKey) != nil { parked = true } else { load() }
+    }
+
+    /// 기록이 수십 MB라 메인에서 읽으면 1초쯤 멈춘다. 화면 자리는 떼어 자리 파일에 둔다.
+    /// 저장과 같은 큐에서 읽어 아직 쓰는 중인 기록보다 옛것을 읽지 않는다.
+    private func load() {
+        saveQueue.async(execute: DispatchWorkItem(qos: .userInitiated, flags: .enforceQoS) { [weak self] in
             let result = Result { try DesignHistoryFile.loadDetachingPlaces() }
-            await self?.finishLoading(result)
+            Task { @MainActor in self?.finishLoading(result) }
+        })
+    }
+
+    // MARK: 메모리에서 내려놓기
+
+    /// 앱 창이 열렸다. 내려놓은 기록이 있으면 다시 읽는다.
+    func windowOpened() {
+        wanted = true
+        parkWork?.cancel()
+        parkWork = nil
+        guard parked else { return }
+        parked = false
+        load()
+    }
+
+    /// 앱 창이 닫혔다. 화면 수백 개를 담은 기록은 80MB 넘게 차지해, 볼 창이 없으면 잠시 뒤 내려놓는다.
+    func windowClosed() {
+        wanted = false
+        parkSoon()
+    }
+
+    private func whenLoaded(_ work: @escaping () -> Void) {
+        waiting.append(work)
+        guard parked else { return }
+        parked = false
+        load()
+    }
+
+    /// 기록을 고치고 저장한다. 읽는 중이면 읽은 뒤에 고친다.
+    private func edit(_ change: @escaping (inout DesignHistory) -> Void) {
+        guard !loading else {
+            whenLoaded { [weak self] in self?.edit(change) }
+            return
         }
+        change(&history)
+        persist()
+    }
+
+    private func parkSoon() {
+        parkWork?.cancel()
+        guard CommandLine.arguments.count == 1 else { return }
+        let work = DispatchWorkItem { [weak self] in self?.park() }
+        parkWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: work)
+    }
+
+    private func park() {
+        parkWork = nil
+        // 저절로 받는 프로젝트가 있으면 받을 때마다 견줄 기록이 있어야 한다
+        guard !wanted, !parked, loadError == nil, automaticCount == 0 else { return }
+        guard !loading, !syncing, !queuedAll, queued.isEmpty, queuedMenus.isEmpty, linking == 0, !DesignCompareModel.shared.running,
+              pendingSave == nil, saveCount == savedCount, pendingPlaces.isEmpty, unwrittenPlaces.isEmpty else {
+            parkSoon()
+            return
+        }
+        UserDefaults.standard.set(unseenCount, forKey: Self.parkedUnseenKey)
+        parked = true
+        loading = true
+        history = DesignHistory()
+        placeCache = [:]
+        unseenCache = [:]
+        marksCache = [:]
+        // 비운 조각을 쥐고 있지 말고 macOS에 돌려준다
+        DispatchQueue.global(qos: .utility).async { malloc_zone_pressure_relief(nil, 0) }
+    }
+
+    /// 점검용(`--park-check`): 기다리지 않고 지금 내려놓는다. 내려놓지 않았으면 false.
+    func parkNow() -> Bool {
+        park()
+        return parked
     }
 
     private func finishLoading(_ result: Result<DesignHistory, Error>) {
-        loading = false
+        defer { if !wanted { parkSoon() } }
         do {
             history = try result.get()
         } catch {
@@ -264,7 +353,11 @@ final class DesignSync: ObservableObject {
             // 체크가 저장되지 않으니 처음부터 화면에 알린다
             errors["*"] = loadError
         }
+        loading = false
         markUnmarkedOnce()
+        let work = waiting
+        waiting = []
+        work.forEach { $0() }
     }
 
     /// 상태 표시를 쓰지 않는 화면설계서를 모두 완료로 보던 때 남긴 변경을 "상태 모름"으로 고친다. 한 번만 한다.
@@ -389,6 +482,7 @@ final class DesignSync: ObservableObject {
     /// 확인하지 않은 내 변경 (`follows`). 메뉴바·사이드바가 그릴 때마다 부르므로 기록이나 설정이 바뀔 때만 다시 센다
     /// (변경은 수천 건까지 쌓인다). `fileKey`를 주면 그 프로젝트만.
     func unseenCount(in fileKey: String? = nil) -> Int {
+        if loading { return fileKey == nil ? UserDefaults.standard.integer(forKey: Self.parkedUnseenKey) : 0 }
         let key = UnseenKey(events: history.events.count, last: history.events.last?.id, seen: history.seen.count + history.applied.count,
                             sources: settings.sources.map { "\($0.fileKey)\($0.isHidden)\($0.hiddenMenus)\($0.alerts)" }, project: fileKey)
         if let cached = unseenCache[fileKey ?? ""], cached.key == key { return cached.count }
@@ -628,7 +722,7 @@ final class DesignSync: ObservableObject {
     /// `keys`가 없으면 숨기지 않은 프로젝트 전부, 있으면 그 프로젝트만 (숨겼어도 지금 가져오기로 고른 것은 받는다).
     func sync(keys: Set<String>?, completion: ((Int) -> Void)? = nil) {
         guard !loading else {
-            completion?(0)
+            whenLoaded { [weak self] in self?.sync(keys: keys, completion: completion) }
             return
         }
         guard !syncing else {
@@ -644,7 +738,7 @@ final class DesignSync: ObservableObject {
     func syncMenu(_ path: String, in fileKey: String, completion: ((Int) -> Void)? = nil) {
         let job = MenuJob(fileKey: fileKey, paths: [path])
         guard !loading else {
-            completion?(0)
+            whenLoaded { [weak self] in self?.syncMenu(path, in: fileKey, completion: completion) }
             return
         }
         guard !syncing else {
@@ -882,6 +976,7 @@ final class DesignSync: ObservableObject {
             persist()
         }
         saveQueue.sync {}
+        if !loading, loadError == nil { UserDefaults.standard.set(unseenCount, forKey: Self.parkedUnseenKey) }
     }
 
     private func rename(_ fileKey: String, to name: String) {
@@ -980,9 +1075,12 @@ final class DesignSync: ObservableObject {
         guard loadError == nil, !loading else { return }
         let snapshot = history
         let folder = placeFolder
+        saveCount += 1
+        let turn = saveCount
         saveQueue.async {
             do {
                 try DesignHistoryFile.save(snapshot)
+                Task { @MainActor in DesignSync.shared.savedCount = max(DesignSync.shared.savedCount, turn) }
                 // 기록에서 빠진 화면의 자리 파일을 지운다 (자리 쓰기는 같은 큐에서 먼저 끝난다)
                 DesignPlaceFile.prune(keeping: snapshot, in: folder)
             } catch {
@@ -1017,6 +1115,8 @@ final class DesignSync: ObservableObject {
         guard let key = FigmaFileURL.fileKey(from: input) else { return .failure(LinkProblem(message: "피그마 디자인 파일 주소가 아닙니다")) }
         let node = FigmaFileURL.nodeID(from: input)
         guard let token = settings.token else { return .failure(LinkProblem(message: "피그마 토큰을 먼저 넣으세요")) }
+        linking += 1
+        defer { linking -= 1 }
         do {
             if let index = settings.sources.firstIndex(where: { $0.fileKey == key }) {
                 let source = settings.sources[index]
@@ -1121,8 +1221,7 @@ final class DesignSync: ObservableObject {
         settings.sources[index].scope = []
         widened.insert(fileKey)
         changedWhileSyncing(fileKey)
-        history.files[fileKey]?.lastModified = nil
-        persist()
+        edit { $0.files[fileKey]?.lastModified = nil }
     }
 
     /// 링크한 화면 하나를 그만 지켜본다. 마지막 화면이면 파일을 뺀다 (비우면 전체가 되므로).
@@ -1133,16 +1232,14 @@ final class DesignSync: ObservableObject {
         guard scope.count > 1 else { removeSource(fileKey); return }
         settings.sources[index].scope.removeAll { $0.nodeID == nodeID }
         let kept = Set(settings.sources[index].scope.flatMap { $0.frames ?? [] })
-        history.forget(frames: (removed.frames ?? []).filter { !kept.contains($0) }, in: fileKey)
-        persist()
+        edit { $0.forget(frames: (removed.frames ?? []).filter { !kept.contains($0) }, in: fileKey) }
     }
 
     func removeSource(_ fileKey: String) {
         settings.sources.removeAll { $0.fileKey == fileKey }
-        history.forget(fileKey: fileKey)
         widened.remove(fileKey)
         errors[fileKey] = nil
-        persist()
+        edit { $0.forget(fileKey: fileKey) }
     }
 
     /// 지켜볼 메뉴를 바꾼다. 새로 고른 메뉴는 파일이 그대로여도 다음에 받도록 버전을 비운다.
@@ -1155,8 +1252,7 @@ final class DesignSync: ObservableObject {
         // 새로 고른 메뉴(전부로 넓힌 것 포함)의 화면은 받은 적이 없을 수 있어 파일이 그대로여도 다음에 받는다
         guard !after.subtracting(before).isEmpty || (after.isEmpty && !before.isEmpty) else { return }
         changedWhileSyncing(fileKey)
-        history.files[fileKey]?.lastModified = nil
-        persist()
+        edit { $0.files[fileKey]?.lastModified = nil }
     }
 
     /// 연결 확인. 지켜보는 화면설계서가 있으면 실제로 읽어 본다 (가져오기에 필요한 범위는 file_content:read, 날짜 비교는 file_versions:read도 쓴다).
@@ -1196,6 +1292,10 @@ final class DesignSync: ObservableObject {
     // MARK: 확인
 
     func markSeen(_ ids: [UUID]) {
+        guard !loading else {
+            whenLoaded { [weak self] in self?.markSeen(ids) }
+            return
+        }
         let before = history.seen.count
         history.seen.formUnion(ids)
         if history.seen.count != before { persistSoon() }
@@ -1226,6 +1326,10 @@ final class DesignSync: ObservableObject {
 
     /// 여러 변경을 한 번에 넘긴다. 기록 파일이 커서 건마다 저장하지 않고 한 번만 저장한다.
     func setApplied(_ ids: [UUID], _ applied: Bool) {
+        guard !loading else {
+            whenLoaded { [weak self] in self?.setApplied(ids, applied) }
+            return
+        }
         var copy = history
         let before = copy.applied
         if applied {

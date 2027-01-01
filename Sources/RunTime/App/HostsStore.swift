@@ -218,7 +218,7 @@ final class HostsStore: ObservableObject {
         // 소유자를 바꾸는 동안 저장이 끼어들어 되돌리지 않게 막는다
         saving = true
         let owner = on ? NSUserName() : "root:wheel"
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
             // 소유자와 함께 쓰기 권한도 644로 맞춰, 그룹·기타 쓰기가 열려 있어도 켜고 끈 상태가 분명하게 한다
@@ -239,7 +239,7 @@ final class HostsStore: ObservableObject {
             } else {
                 message = "osascript를 실행하지 못했습니다"
             }
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self else { return }
                 self.saving = false
                 self.modified = nil

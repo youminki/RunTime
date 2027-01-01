@@ -34,7 +34,7 @@ struct MonthCalendarView: View {
                     SevenColumns {
                         ForEach(WorkLogFormat.weekdays, id: \.number) { day in
                             Text(day.name)
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(WorkLogFormat.weekdayTint(day.number) ?? WL.muted)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(.trailing, 10)
@@ -126,16 +126,16 @@ struct MonthCalendarView: View {
                 .fixedSize()
             Text(issues.prefix(3).map { "\($0.subject) (\(WorkReport.shortDate($0.dueDate!)))" }.joined(separator: ", ")
                  + (issues.count > 3 ? " 외 \(issues.count - 3)건" : ""))
-                .font(.system(size: 12.5))
+                .font(.system(size: 12))
                 .foregroundStyle(WL.muted)
                 .lineLimit(1)
             Spacer(minLength: 0)
             if openOverdue != nil {
                 HStack(spacing: 4) {
                     Text("레드마인에서 보기")
-                    Image(systemName: "arrow.right").font(.system(size: 10.5, weight: .bold))
+                    Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold))
                 }
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(hover.key == "overdue" ? Palette.red : WL.muted)
                 .fixedSize()
             }
@@ -162,7 +162,7 @@ struct MonthCalendarView: View {
                 Button { openWeek(monday) } label: {
                     VStack(spacing: 4) {
                         Text(number ?? "")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(hover.key == key ? WL.text : WL.quiet)
                         if hover.key == key {
                             Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold)).foregroundStyle(WL.accent)
@@ -251,7 +251,7 @@ struct MonthCalendarView: View {
         return VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 if let holiday {
-                    Text(holiday).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.red).lineLimit(1)
+                    Text(holiday).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.red).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 // 줄마다 붙이면 좁은 칸에서 제목이 묻혀, 보내지 않은 줄은 날짜 옆에 한 번만 센다
@@ -297,7 +297,7 @@ struct MonthCalendarView: View {
                 .frame(height: 15)
             }
             if total > room {
-                Text("+\(total - room)개 더").font(.system(size: 11.5, weight: .medium)).foregroundStyle(WL.muted)
+                Text("+\(total - room)개 더").font(.system(size: 12, weight: .medium)).foregroundStyle(WL.muted)
                     .frame(height: 15)
             }
             }

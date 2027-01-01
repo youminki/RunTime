@@ -8,10 +8,10 @@ struct StatColumn: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.tertiary)
+            Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.tertiary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Theme.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -22,5 +22,15 @@ struct StatColumn: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
+    }
+}
+
+/// 파일 크기 글. 기본 꼴은 0을 "Zero KB"로 적는다.
+enum FileSize {
+    static func text(_ bytes: Int64) -> String {
+        let format = ByteCountFormatter()
+        format.countStyle = .file
+        format.allowsNonnumericFormatting = false
+        return format.string(fromByteCount: bytes)
     }
 }

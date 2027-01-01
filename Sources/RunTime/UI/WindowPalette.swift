@@ -217,7 +217,7 @@ struct WindowPaletteView: View {
         .padding(.horizontal, 10)
         .frame(height: 30)
         .foregroundStyle(selected ? Color.white : .primary)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Color.accentColor : .clear))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WL.accentFill : .clear))
         .contentShape(Rectangle())
     }
 }

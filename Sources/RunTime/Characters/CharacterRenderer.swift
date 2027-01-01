@@ -47,58 +47,6 @@ struct CharacterScene {
         return bounds.applying(affine)
     }
 
-    /// 머리와 눈 자리 (설계 좌표, 변형까지 적용). 입김처럼 얼굴에 붙는 효과를 둘 때 쓴다. 앞쪽 눈과 그 눈을 품은 가장 작은 몸 부품을 머리로 본다.
-    /// 그림 러너(내 그림, Petdex)는 그림에서 눈을 찾고(`ImageEyes`), 못 찾으면 그림 윗부분 앞쪽을 머리로 어림한다.
-    struct HeadAnchor {
-        let eye: CGPoint
-        let top: CGPoint
-        let width: CGFloat
-        /// 머리 기울기 (라디안).
-        let tilt: CGFloat
-        /// 눈 자리를 알고 있는지. 그림에서 눈을 못 찾은 그림 러너는 어림한 자리다.
-        var hasEyes = true
-        /// 그림 러너에서 찾은 두 눈 사이 거리. 있으면 `eye`는 두 눈 가운데다.
-        var eyeSpan: CGFloat?
-    }
-
-    var headAnchor: HeadAnchor? {
-        guard !bounds.isNull else { return nil }
-        let t = affine
-        let scale = sqrt(t.a * t.a + t.b * t.b)
-        // 좌우로 뒤집힌 변형이면 기울기도 뒤집힌 쪽에서 잰다 (그대로 재면 π가 되어 위아래가 뒤집힌다)
-        let mirrored = t.a * t.d - t.b * t.c < 0
-        let tilt = mirrored ? atan2(-t.b, -t.a) : atan2(t.b, t.a)
-        let eyes = parts.filter { $0.layer == .eye }
-        if let eye = eyes.max(by: { $0.eyeCenter.x < $1.eyeCenter.x })?.eyeCenter {
-            let head = parts.filter { $0.layer == .base && $0.fill && $0.path.boundingBoxOfPath.contains(eye) }
-                .min { $0.path.boundingBoxOfPath.width * $0.path.boundingBoxOfPath.height
-                    < $1.path.boundingBoxOfPath.width * $1.path.boundingBoxOfPath.height }?
-                .path.boundingBoxOfPath
-                ?? CGRect(x: eye.x - 3, y: eye.y - 3, width: 6, height: 6)
-            // 눈 높이를 지나는 부품 가운데 가장 높은 곳이 정수리다 (고래처럼 눈이 몸 가운데 있으면 몸 위쪽)
-            let crown = parts.filter { part in
-                let box = part.path.boundingBoxOfPath
-                return part.layer == .base && part.fill && box.minX <= eye.x && box.maxX >= eye.x
-                    && box.minY <= eye.y && box.maxY >= eye.y
-            }.map { $0.path.boundingBoxOfPath.minY }.min() ?? head.minY
-            return HeadAnchor(eye: eye.applying(t), top: CGPoint(x: (head.midX + eye.x) / 2, y: crown).applying(t),
-                              width: head.width * scale, tilt: tilt)
-        }
-        // 그림 러너의 맨 위는 귀·머리카락 끝이라 조금 내려 머리로 본다
-        if let part = parts.first(where: { $0.image != nil }), let image = part.image, let found = ImageEyes.find(in: image) {
-            let r = part.imageRect
-            let eye = CGPoint(x: r.minX + (part.imageMirrored ? 1 - found.center.x : found.center.x) * r.width,
-                              y: r.minY + found.center.y * r.height)
-            let top = CGPoint(x: eye.x, y: bounds.minY + bounds.height * 0.1)
-            return HeadAnchor(eye: eye.applying(t), top: top.applying(t), width: bounds.width * 0.45 * scale, tilt: tilt,
-                              eyeSpan: found.span * r.width * scale)
-        }
-        let top = CGPoint(x: bounds.midX + bounds.width * 0.08, y: bounds.minY + bounds.height * 0.1)
-        let eye = CGPoint(x: top.x + bounds.width * 0.1, y: bounds.minY + bounds.height * 0.28)
-        return HeadAnchor(eye: eye.applying(t), top: top.applying(t), width: bounds.width * 0.45 * scale, tilt: tilt,
-                          hasEyes: false)
-    }
-
     /// 변형한 몸이 `range`(설계 y) 위아래로 나가면 줄이고 옮겨 안에 넣는다.
     mutating func fit(verticallyIn range: ClosedRange<CGFloat>) {
         fit = .identity

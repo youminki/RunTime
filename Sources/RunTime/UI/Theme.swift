@@ -39,7 +39,7 @@ enum Theme {
     }
 
     /// 섹션 이름 (세션, 주간, 속도…).
-    static let label = Font.system(size: 11.5, weight: .medium)
+    static let label = Font.system(size: 12, weight: .medium)
     static let caption = Font.system(size: 12)
     static let value = Font.system(size: 13, weight: .medium).monospacedDigit()
 }
@@ -70,7 +70,6 @@ struct Card<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline))
     }
 }
 
@@ -121,7 +120,7 @@ struct ToolbarButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .regular))
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(hover.on ? tint : Theme.secondary)
                 .frame(width: 26, height: 26)
                 .background(

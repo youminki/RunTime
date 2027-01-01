@@ -146,13 +146,6 @@ public enum RedmineAPI {
         return request
     }
 
-    /// 작업 시간을 남긴 응답에서 번호를 읽는다 (되돌릴 때 지우려고).
-    public static func parseTimeEntryID(_ data: Data) -> Int? {
-        struct Entry: Decodable { let id: Int }
-        struct Root: Decodable { let time_entry: Entry }
-        return (try? JSONDecoder().decode(Root.self, from: data))?.time_entry.id
-    }
-
     public static func statusesRequest(base: URL, key: String) -> URLRequest {
         var request = URLRequest(url: base.appendingPathComponent("issue_statuses.json"))
         request.setValue(key, forHTTPHeaderField: "X-Redmine-API-Key")

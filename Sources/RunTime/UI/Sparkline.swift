@@ -18,8 +18,7 @@ struct Sparkline: View {
             }
             ZStack(alignment: .topLeading) {
                 Self.curve(points, closedTo: geo.size.height)
-                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.28), Theme.accent.opacity(0)],
-                                         startPoint: .top, endPoint: .bottom))
+                    .fill(Theme.accent.opacity(0.1))
                 Self.curve(points, closedTo: nil)
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
                 if let i = hoverIndex, points.indices.contains(i) {

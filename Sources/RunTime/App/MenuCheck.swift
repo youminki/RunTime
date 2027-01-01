@@ -127,7 +127,73 @@ enum MenuCheck {
         }
     }
 
-    static func run(window: @escaping () -> NSWindow?, navigator: MainNavigator, page: WorkLogPage, folder: String) {
+    private static func footprint() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return Int(info.phys_footprint / 1_048_576)
+    }
+
+    /// 창을 닫고 1분쯤 뒤 피그마 기록이 메모리에서 빠지고, 다시 열면 같은 기록이 돌아오는지 본다.
+    private static func closeAndReopen(_ window: () -> NSWindow?, reopen: () -> Void, folder: String) async {
+        let sync = DesignSync.shared
+        // 기록을 통째로 쥐고 있으면 내려놓아도 메모리가 줄지 않아 지문만 남긴다
+        func digest() -> Int {
+            let history = sync.history
+            return [history.files.map { "\($0.key)\($0.value.screens.keys.sorted())\($0.value.lastModified ?? "")" }.sorted().hashValue, history.events.map(\.id).hashValue, history.seen.hashValue, history.applied.hashValue].hashValue
+        }
+        let (before, unseen, open) = (digest(), sync.unseenCount, footprint())
+        window()?.close()
+        await settle(20)
+        check("닫고 20초 안에는 기록을 그대로 둔다", !sync.loading)
+        reopen()
+        await settle(50)
+        check("금방 다시 열면 내려놓지 않는다", !sync.loading)
+        window()?.close()
+        for _ in 0..<80 where !sync.loading { await settle(1) }
+        await settle(2)
+        check("닫고 1분 뒤 기록을 내려놓는다 (\(open)MB → \(footprint())MB)", sync.loading && sync.history.events.isEmpty)
+        check("내려놓아도 확인 안 한 수가 같다 (\(unseen))", sync.unseenCount == unseen)
+        reopen()
+        await settle(0.35)
+        if sync.loading, let window = window() { capture(window, "reading", into: folder) }
+        for _ in 0..<100 where sync.loading { await settle(0.1) }
+        check("다시 열면 같은 기록이 돌아온다", digest() == before)
+        if let window = window() {
+            await settle(1)
+            capture(window, "reopened", into: folder)
+        }
+    }
+
+    /// `RUNTIME_CLOSE_CHECK`: 모든 화면을 연 창을 닫으면 창이 풀리고 메모리가 돌아오는지 본다. 창을 쥐지 않으려고 따로 돈다.
+    private static func closeOnly(_ window: @escaping () -> NSWindow?, reopen: @escaping () -> Void, navigator: MainNavigator, folder: String) async {
+        print("창을 열기 전 \(footprint())MB")
+        for round in 1...2 {
+            await settle(1)
+            for target in MainPage.allCases {
+                navigator.go(target)
+                await settle(0.8)
+            }
+            weak var closed = window()
+            let open = footprint()
+            window()?.close()
+            await settle(3)
+            check("\(round)번째 닫은 창이 풀린다 (\(open)MB → \(footprint())MB)", closed == nil)
+            reopen()
+        }
+        await settle(1)
+        await closeAndReopen(window, reopen: reopen, folder: folder)
+        print(failures == 0 ? "메뉴 점검 모두 통과" : "메뉴 점검 실패 \(failures)건")
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    static func run(window: @escaping () -> NSWindow?, reopen: @escaping () -> Void, navigator: MainNavigator, page: WorkLogPage, folder: String) {
+        if ProcessInfo.processInfo.environment["RUNTIME_CLOSE_CHECK"] != nil {
+            Task { await closeOnly(window, reopen: reopen, navigator: navigator, folder: folder) }
+            return
+        }
         Task {
             await settle(3)
             guard let main = window() else {
@@ -247,6 +313,7 @@ enum MenuCheck {
             print("화면 48번 전환: 가장 오래 \(worst)ms, 메모리 \(start)MB → \(end)MB")
             check("전환을 되풀이해도 메모리가 크게 늘지 않는다", end - start < 80)
             check("전환이 1초 넘게 막히지 않는다", worst < 1000)
+            await closeAndReopen(window, reopen: reopen, folder: folder)
             print(failures == 0 ? "메뉴 점검 모두 통과" : "메뉴 점검 실패 \(failures)건")
             exit(failures == 0 ? 0 : 1)
         }

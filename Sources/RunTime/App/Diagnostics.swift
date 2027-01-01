@@ -59,6 +59,12 @@ enum Diagnostics {
         return Array(text.components(separatedBy: "\n").filter { !$0.isEmpty }.suffix(count))
     }
 
+    /// 문제를 적은 줄인지. 다시 됨이나 업데이트 설치처럼 문제가 아닌 일도 같은 파일에 남는다.
+    static func isProblem(_ line: String) -> Bool {
+        let fine = ["다시 됨", "설치 시작:", "설치 완료:", "전용 폴더에서 설치", "대화에 올라온 것을 봄", "만든 사람에게 보냄", "미룸:", "시스템이 바빠"]
+        return !fine.contains { line.contains($0) }
+    }
+
     /// 자동 보고마다 붙이는 이 Mac의 사정. 그 Mac에서만 나는 문제를 메일만 보고 가르게 한다.
     /// 기종·메모리·화면 구성·모습·권한처럼 사람이나 회사 자료가 아닌 것만 담는다. 메인 스레드에서 부른다.
     /// `thisRun`이 false면 지난 실행의 충돌·멈춤을 다음에 켜서 보내는 것이라, 켠 시간·펫처럼 이번 실행의 값은 빼고 기기 사정만 둔다.

@@ -15,10 +15,9 @@ struct WorkLogSettingsView: View {
     var body: some View {
         SlimScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Rectangle().fill(WL.border).frame(height: 1)
                 switch page.settingsSection {
-                case .gitlab: gitlab
-                case .redmine: redmine
+                case .gitlab: gitlab.settingCard()
+                case .redmine: redmine.settingCard()
                 case .teams: teams
                 }
             }
@@ -130,7 +129,7 @@ struct WorkLogSettingsView: View {
                         .buttonStyle(NotionButtonStyle())
                         .help(command)
                     }
-                    Button(sync.capturing ? "가져오는 중…" : "지금 가져오기") {
+                    Button(sync.capturing ? "가져오는 중" : "지금 가져오기") {
                         sync.capture {
                             if sync.captureError != nil { page.flash("가져오지 못했습니다. 상태를 확인하세요") }
                             else { page.flash(sync.lastAdded == 0 ? "새로 들어온 줄이 없습니다" : "\(sync.lastAdded)줄을 가져왔습니다") }
@@ -151,7 +150,7 @@ struct WorkLogSettingsView: View {
 
     private var repoFolderDetail: String {
         guard repoFolderExists else { return "폴더가 없습니다. 고르기로 저장소를 둔 폴더를 고르세요." }
-        guard let count = repoCount else { return "git 저장소를 세는 중…" }
+        guard let count = repoCount else { return "git 저장소를 세는 중" }
         return count == 0 ? "이 폴더와 그 아래에 git 저장소가 없습니다. 저장소를 둔 폴더를 고르세요."
                           : "git 저장소 \(count)개에서 내 커밋을 찾습니다 (폴더 바로 아래와 그 아래까지)."
     }
@@ -320,6 +319,7 @@ struct WorkLogSettingsView: View {
 
     private var teams: some View {
         VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
             SettingRow("팀즈 웹 연결", webDetail, detailTint: webFailed ? WL.waiting : nil) {
                 HStack(spacing: 6) {
                     if web.everReady || web.lostLogin {
@@ -373,20 +373,25 @@ struct WorkLogSettingsView: View {
                         .disabled(!settings.teamsAutoSend || !settings.teamsAutoPaste || !linker.accessibility)
                 }
             }
+            }
+            .settingCard()
             if let status = page.teamsTestResult ?? linker.status {
                 Text(status).font(.system(size: 12)).foregroundStyle(page.teamsTestFailed || linker.failed ? WL.waiting : WL.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
+                    .padding(.top, 8).padding(.horizontal, 14)
             }
-            Callout {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("처음 한 번").font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 14)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("처음 한 번").font(.system(size: 13, weight: .semibold))
                     steps(["‘로그인’을 눌러 뜬 창에서 회사 계정으로 팀즈에 로그인합니다. 다 뜨면 창은 저절로 닫힙니다.",
                            "보고를 올릴 채팅에 마우스를 올리고 ⋯ > ‘링크 복사’를 누릅니다. 이 화면이 열려 있으면 복사만으로 보고 채팅에 들어갑니다.",
                            "‘시험’으로 확인합니다. 그다음부터는 보고서 화면의 단추 하나로 팀즈 창 없이 올라갑니다."])
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
             }
-            .padding(.top, 16)
+            .padding(.top, 20)
         }
         .onAppear { linker.start() }
         .onDisappear { linker.stop() }
@@ -419,7 +424,7 @@ struct WorkLogSettingsView: View {
         ForEach(Array(items.enumerated()), id: \.offset) { index, step in
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.muted).monospacedDigit()
-                Text(step).font(.system(size: 12.5)).foregroundStyle(WL.text).fixedSize(horizontal: false, vertical: true)
+                Text(step).font(.system(size: 12)).foregroundStyle(WL.text).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -448,6 +453,16 @@ struct WorkLogSettingsView: View {
     }
 }
 
+extension View {
+    /// 설정 줄을 다른 설정 화면과 같은 둥근 묶음에 담는다. 맨 아래 줄의 선은 1pt 내려 잘라 낸다.
+    func settingCard() -> some View {
+        padding(.horizontal, 14)
+            .padding(.bottom, -1)
+            .background(Palette.groupedRow)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 /// 설정 한 줄: 왼쪽에 이름과 설명, 오른쪽에 조작. 줄 사이는 가는 선.
 struct SettingRow<Control: View>: View {
     let title: String
@@ -466,7 +481,7 @@ struct SettingRow<Control: View>: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 20) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(WL.text)
+                    Text(title).font(.system(size: 13)).foregroundStyle(WL.text)
                     Text(detail).font(.system(size: 12)).foregroundStyle(detailTint ?? WL.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -477,8 +492,8 @@ struct SettingRow<Control: View>: View {
                 // 글 칸이 들어 있는 글 길이만큼 늘어나 긴 웹훅 주소가 창 밖으로 나간다
                 control.layoutPriority(1)
             }
-            .padding(.vertical, 14)
-            Rectangle().fill(WL.border).frame(height: 1)
+            .padding(.vertical, 11)
+            Rectangle().fill(Palette.separator.opacity(0.7)).frame(height: 1)
         }
     }
 }
@@ -502,7 +517,7 @@ struct SecretInput: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(WL.done).font(.system(size: 12))
                         // 웹훅 호스트처럼 긴 값은 가운데를 줄여 설명 칸을 밀어내지 않게 한다
-                        Text(hint ?? "저장됨").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(WL.muted)
+                        Text(hint ?? "저장됨").font(.system(size: 12).monospacedDigit()).foregroundStyle(WL.muted)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     .frame(maxWidth: 196, alignment: .trailing)
@@ -527,7 +542,7 @@ struct SecretInput: View {
                 }
             }
             if let problem = state.problem {
-                Text(problem).font(.system(size: 11.5)).foregroundStyle(WL.waiting)
+                Text(problem).font(.system(size: 12)).foregroundStyle(WL.waiting)
                     .frame(maxWidth: 320, alignment: .trailing).fixedSize(horizontal: false, vertical: true)
             }
         }

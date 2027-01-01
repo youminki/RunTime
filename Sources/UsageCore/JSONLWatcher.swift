@@ -49,16 +49,13 @@ public final class JSONLWatcher {
 
         for url in known {
             // URL의 resourceValues는 값을 붙잡아 두어, 같은 URL로 다시 보면 늘어난 크기를 못 본다. 파일 속성을 새로 읽는다
-            guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
-                  let mtime = attributes[.modificationDate] as? Date,
-                  let size = (attributes[.size] as? NSNumber)?.intValue
-            else { continue }
+            let path = url.path
+            guard let (mtime, size) = Self.status(path) else { continue }
             guard now.timeIntervalSince(mtime) < maxFileAge else { continue }
 
-            let path = url.path
             var offset = offsets[path] ?? 0
-            if UInt64(size) < offset { offset = 0 }   // 파일이 줄었으면(교체됨) 처음부터
-            guard UInt64(size) > offset else { continue }
+            if size < offset { offset = 0 }   // 파일이 줄었으면(교체됨) 처음부터
+            guard size > offset else { continue }
 
             guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
             defer { try? handle.close() }
@@ -81,13 +78,21 @@ public final class JSONLWatcher {
         return events
     }
 
+    /// 수정 시각과 크기만 읽는다. 틱마다 수백 번 부르는데 FileManager.attributesOfItem은 소유자 이름과 확장 속성까지 찾아 몇 배 느리다.
+    private static func status(_ path: String) -> (modified: Date, size: UInt64)? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        let time = info.st_mtimespec
+        return (Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_nsec) / 1_000_000_000), UInt64(max(info.st_size, 0)))
+    }
+
     /// 정해진 간격이 지났거나 맨 위 프로젝트 폴더가 생기거나 바뀌었으면 전체를 다시 훑는다.
     private func needsFullScan(now: Date) -> Bool {
-        let root = rootDirectory.resolvingSymlinksInPath()
+        let root = rootDirectory.resolvingSymlinksInPath().path
         var stamps: [String: Date] = [:]
-        for name in (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? [] where !name.hasPrefix(".") {
-            let path = root.appendingPathComponent(name).path
-            if let date = (try? fileManager.attributesOfItem(atPath: path))?[.modificationDate] as? Date { stamps[path] = date }
+        for name in (try? fileManager.contentsOfDirectory(atPath: root)) ?? [] where !name.hasPrefix(".") {
+            let path = root + "/" + name
+            if let status = Self.status(path) { stamps[path] = status.modified }
         }
         defer { folderStamps = stamps }
         return known.isEmpty || stamps != folderStamps || now.timeIntervalSince(lastFullScan) >= fullScanInterval

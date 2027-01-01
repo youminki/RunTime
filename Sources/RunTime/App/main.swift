@@ -903,6 +903,18 @@ if let index = CommandLine.arguments.firstIndex(of: "--soak-check") {
     app.run()
 }
 
+// 피그마 기록 내려놓기 점검 (`--park-check`): RUNTIME_DESIGN_HISTORY 사본을 고치고 내려놓았다 다시 읽어 그대로인지 본다
+if CommandLine.arguments.contains("--park-check") {
+    guard ProcessInfo.processInfo.environment["RUNTIME_DESIGN_HISTORY"]?.isEmpty == false else {
+        print("RUNTIME_DESIGN_HISTORY로 사본을 가리키세요")
+        exit(2)
+    }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    Task { @MainActor in ParkCheck.run() }
+    app.run()
+}
+
 // 작업 끝 알림의 '열기' 점검 (`--claude-host <작업 폴더 이름>`): 앞으로 가져올 앱만 보이고 가져오지는 않는다
 if let index = CommandLine.arguments.firstIndex(of: "--claude-host") {
     let project = CommandLine.arguments.dropFirst(index + 1).first ?? ""

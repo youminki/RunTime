@@ -29,7 +29,7 @@ struct WorkLogSidebar: View {
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             TextField("찾기", text: $page.search)
                 .textFieldStyle(.plain)
                 .font(WL.meta)
@@ -82,7 +82,7 @@ struct WorkLogSidebar: View {
             SevenColumns {
                 ForEach(WorkLogFormat.weekdays, id: \.number) { day in
                     Text(day.name)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(WorkLogFormat.weekdayTint(day.number)?.opacity(0.8) ?? Color.secondary)
                         .frame(maxWidth: .infinity)
                 }
@@ -146,12 +146,12 @@ struct WorkLogSidebar: View {
             VStack(spacing: 2) {
                 ZStack {
                     if isSelected {
-                        Circle().fill(WL.accent)
+                        Circle().fill(WL.accentFill)
                     } else if hover.key == day {
                         Circle().fill(WL.hover)
                     }
                     Text(WorkLogFormat.dayNumber(day))
-                        .font(.system(size: 12.5, weight: isToday || isSelected ? .semibold : .regular).monospacedDigit())
+                        .font(.system(size: 12, weight: isToday || isSelected ? .semibold : .regular).monospacedDigit())
                         .foregroundStyle(isSelected ? Color.white
                                          : isToday ? WL.accent
                                          : (tint ?? WL.text).opacity(inMonth ? 1 : 0.4))
@@ -234,17 +234,17 @@ struct WorkLogSidebar: View {
         } label: {
             HStack(spacing: 8) {
                 ProjectSwatch(name: name)
-                Text(name).font(.system(size: 13.5, weight: .medium)).foregroundStyle(WL.text).lineLimit(1)
+                Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(WL.text).lineLimit(1)
                 Spacer(minLength: 4)
                 if let period = store.log.projectPeriods[name] {
                     // 기간이 끝난 프로젝트는 흐리게 둔다 (진행 예정에서 빠졌다는 뜻)
                     Image(systemName: "calendar")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(period.contains(WorkDay.today()) ? WL.accent : WL.faint)
                 } else if let auto = store.autoPeriods[name] {
                     // 레드마인 일감으로 잡은 기간은 직접 정한 것과 구별해 회색으로 둔다
                     Image(systemName: "calendar")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(auto.isActive(on: WorkDay.today()) ? WL.muted : WL.faint)
                 }
                 if count > 0 { Text("\(count)").font(WL.number).foregroundStyle(.secondary) }
@@ -332,7 +332,7 @@ struct WorkLogSidebar: View {
                 ForEach(names, id: \.self) { name in
                     HStack(spacing: 8) {
                         ProjectSwatch(name: name).opacity(0.5)
-                        Text(name).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(name).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 4)
                         Button { store.setHidden(name, false) } label: { Image(systemName: "eye") }
                             .buttonStyle(GhostIconButtonStyle())

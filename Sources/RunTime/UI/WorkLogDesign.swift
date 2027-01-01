@@ -16,13 +16,13 @@ enum WL {
     static let pageTitle = Font.system(size: 26, weight: .bold)
     static let title = Font.system(size: 20, weight: .semibold)
     static let section = Font.system(size: 15, weight: .semibold)
-    static let heading = Font.system(size: 13.5, weight: .semibold)
-    static let body = Font.system(size: 13.5)
-    static let meta = Font.system(size: 12.5)
+    static let heading = Font.system(size: 13, weight: .semibold)
+    static let body = Font.system(size: 13)
+    static let meta = Font.system(size: 12)
     static let caption = Font.system(size: 12)
-    static let label = Font.system(size: 11.5, weight: .medium)
-    static let number = Font.system(size: 12.5, weight: .medium).monospacedDigit()
-    static let figure = Font.system(size: 19, weight: .semibold, design: .rounded).monospacedDigit()
+    static let label = Font.system(size: 12, weight: .medium)
+    static let number = Font.system(size: 12, weight: .medium).monospacedDigit()
+    static let figure = Font.system(size: 19, weight: .semibold).monospacedDigit()
 
     // 색: 노션처럼 흰 종이에 따뜻한 회색. 강조는 파랑 하나, 상태색은 채도를 낮춘다
     static let canvas = dynamic(light: 0xFFFFFF, dark: 0x191919)
@@ -34,6 +34,8 @@ enum WL {
     static let muted = dynamic(light: 0x787774, dark: 0x9B9B9B)
     static let faint = dynamic(light: 0xACABA9, dark: 0x707070)
     static let accent = dynamic(light: 0x2383E2, dark: 0x529CCA)
+    /// 흰 글자를 얹는 채운 단추. 다크의 강조색은 옅어 흰 글자가 묻힌다.
+    static let accentFill = dynamic(light: 0x1F78D1, dark: 0x2B74B8)
     static let done = dynamic(light: 0x448361, dark: 0x4DAB9A)
     static let waiting = dynamic(light: 0xD9730D, dark: 0xFFA344)
     static let quiet = dynamic(light: 0x9B9A97, dark: 0x9C9C9C)
@@ -72,6 +74,14 @@ enum WL {
 // MARK: - 면
 
 extension View {
+    /// 비율을 지키는 그림의 높이를 막는다. 스크롤 안에서는 `maxHeight`가 그림에 닿지 않아 칸을 넘치므로 너비로 막는다.
+    func fittedHeight(_ height: CGFloat, of size: CGSize) -> some View {
+        frame(maxWidth: size.height > 0 ? height * size.width / size.height : nil).frame(maxWidth: .infinity)
+    }
+
+    /// 화면 위에 떠 있는 띠와 판의 그림자. 한 값만 쓴다.
+    func floatingShadow() -> some View { shadow(color: .black.opacity(0.12), radius: 8, y: 2) }
+
     /// 흰 면과 가는 테두리. 그림자 없이 테두리로만 나눈다.
     func wlSurface(radius: CGFloat = WL.outer) -> some View {
         background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(WL.surface))
@@ -243,7 +253,7 @@ struct SquareIconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: WL.inner, style: .continuous)
@@ -265,7 +275,7 @@ struct GhostIconButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(hover.on ? Color.primary : Color.secondary)
                 .frame(width: 24, height: 24)
                 .background(RoundedRectangle(cornerRadius: WL.inner, style: .continuous)
@@ -320,7 +330,7 @@ struct Toast: View {
     var body: some View {
         HStack(spacing: 7) {
             if let tone = Self.tone(message) {
-                Image(systemName: tone.icon).font(.system(size: 13.5)).foregroundStyle(tone.color)
+                Image(systemName: tone.icon).font(.system(size: 13)).foregroundStyle(tone.color)
             }
             Text(message)
         }
@@ -329,7 +339,7 @@ struct Toast: View {
             .padding(.vertical, 8)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(WL.border.opacity(0.6), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+            .floatingShadow()
     }
 }
 
@@ -389,7 +399,7 @@ struct ChipButtonStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(height: 24)
             .background(RoundedRectangle(cornerRadius: WL.inner, style: .continuous)
-                .fill(selected ? WL.accent : Color.primary.opacity(configuration.isPressed ? 0.08 : 0)))
+                .fill(selected ? WL.accentFill : Color.primary.opacity(configuration.isPressed ? 0.08 : 0)))
             .overlay(RoundedRectangle(cornerRadius: WL.inner, style: .continuous)
                 .strokeBorder(selected ? Color.clear : WL.border, lineWidth: 0.5))
             .contentShape(Rectangle())
@@ -414,9 +424,9 @@ struct PageTabs<Value: Hashable>: View {
                 Button { selection = item.value } label: {
                     VStack(spacing: 0) {
                         ZStack {
-                            Text(item.title).font(.system(size: 13.5, weight: .semibold)).hidden()
+                            Text(item.title).font(.system(size: 13, weight: .semibold)).hidden()
                             Text(item.title)
-                                .font(.system(size: 13.5, weight: on ? .semibold : .regular))
+                                .font(.system(size: 13, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? WL.text : WL.muted)
                         }
                         .lineLimit(1)
@@ -473,7 +483,7 @@ struct PageHeading<Meta: View, Accessory: View>: View {
 
     private var summary: some View {
         HStack(spacing: 14) { meta }
-            .font(.system(size: 13.5))
+            .font(.system(size: 13))
             .foregroundStyle(WL.muted)
             .lineLimit(1)
             .fixedSize()
@@ -487,7 +497,7 @@ struct DayBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(tint)
             .padding(.horizontal, 7)
             .frame(height: 20)
@@ -520,9 +530,9 @@ struct HeadingAction: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 12.5, weight: .semibold)) }
+                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
                 Text(title).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Image(systemName: "arrow.right").font(.system(size: 11.5, weight: .bold))
+                Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
             }
             .foregroundStyle(tint)
             .padding(.horizontal, 11)
@@ -544,7 +554,7 @@ struct NotionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13.5, weight: kind == .primary ? .semibold : .medium))
+            .font(.system(size: 13, weight: kind == .primary ? .semibold : .medium))
             .foregroundStyle(kind == .primary ? Color.white : WL.text)
             .lineLimit(1)
             .fixedSize(horizontal: !fill, vertical: false)
@@ -552,7 +562,7 @@ struct NotionButtonStyle: ButtonStyle {
             .frame(maxWidth: fill ? .infinity : nil)
             .frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(kind == .primary ? WL.accent.opacity(configuration.isPressed ? 0.8 : 1)
+                .fill(kind == .primary ? WL.accentFill.opacity(configuration.isPressed ? 0.8 : 1)
                       : configuration.isPressed ? WL.hover : WL.surface))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(kind == .primary ? Color.clear : WL.border, lineWidth: 1))
@@ -733,7 +743,7 @@ final class TipWindow {
     func show(_ text: String, below rect: NSRect, appearance: NSAppearance) {
         // 긴 설명은 280pt에서 줄을 바꾼다. 짧은 이름표는 글 너비만큼만 쓴다
         let natural = text.components(separatedBy: "\n").map {
-            ($0 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .medium)]).width
+            ($0 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width
         }.max() ?? 0
         host.rootView = TipLabel(text: text, width: min(ceil(natural) + 1, 280))
         panel.appearance = appearance
@@ -774,7 +784,7 @@ private struct TipLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(WL.text)
             .lineSpacing(2)
             .frame(width: width, alignment: .leading)
@@ -956,7 +966,7 @@ struct PillButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .labelStyle(PillLabelStyle())
                 .foregroundStyle(tint ?? WL.text)
                 .lineLimit(1)
@@ -977,7 +987,7 @@ struct PillButtonStyle: ButtonStyle {
     private struct PillLabelStyle: LabelStyle {
         func makeBody(configuration: Configuration) -> some View {
             HStack(spacing: 4) {
-                configuration.icon.font(.system(size: 11.5, weight: .semibold))
+                configuration.icon.font(.system(size: 12, weight: .semibold))
                 configuration.title
             }
         }
@@ -993,8 +1003,8 @@ struct CardSectionHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(WL.muted).frame(width: 14)
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(WL.muted)
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.muted).frame(width: 14)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.muted)
             if let detail {
                 Text(detail).font(WL.number).foregroundStyle(.primary).lineLimit(1)
             }

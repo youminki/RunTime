@@ -91,7 +91,7 @@ extension GameSession {
         }
 
         // 시작·결과 카드는 오른쪽에 두어 왼쪽의 러너와 부딪힌 장애물이 가려지지 않게 한다
-        let cardWidth: CGFloat = 164
+        let cardWidth: CGFloat = 176
         // 러너 몸 가운데가 무대 가운데보다 오른쪽이면 카드를 왼쪽에 둔다
         let cardLeft = runnerLeft + CGFloat(Self.runnerWidth) / 2 > size.width / 2 ? 10 : size.width - cardWidth - 10
         let cardTop: CGFloat = 36

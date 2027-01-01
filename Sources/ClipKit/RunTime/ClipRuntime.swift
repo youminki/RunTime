@@ -219,9 +219,9 @@ public final class ClipPreferences: ObservableObject {
 
     public func refreshDataSize() {
         let folder = dataFolder
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let size = Self.size(of: folder)
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 MainActor.assumeIsolated { if self?.dataBytes != size { self?.dataBytes = size } }
             }
         }

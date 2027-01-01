@@ -33,7 +33,7 @@ struct DesignSettingsView: View {
                 Text("피그마에서 읽기만 하고, 가져온 내용은 이 Mac에만 저장합니다.")
                     .font(WL.caption).foregroundStyle(WL.faint)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
+                    .padding(.top, 16).padding(.leading, 14)
             }
             .frame(maxWidth: 680, alignment: .leading)
             .padding(.horizontal, 32)
@@ -62,9 +62,8 @@ struct DesignSettingsView: View {
                         .accessibilityLabel("마침")
                 }
             }
-            .padding(.top, 22).padding(.bottom, 6)
-            Rectangle().fill(WL.border).frame(height: 1)
-            content()
+            .padding(.top, 22).padding(.bottom, 6).padding(.leading, 14)
+            VStack(alignment: .leading, spacing: 0) { content() }.settingCard()
         }
     }
 
@@ -97,7 +96,7 @@ struct DesignSettingsView: View {
     }
 
     private func check() async {
-        form.tokenStatus = "확인하는 중…"
+        form.tokenStatus = "확인하는 중"
         form.tokenFailed = false
         switch await sync.checkToken() {
         case .success(let text): form.tokenStatus = text
@@ -121,12 +120,12 @@ struct DesignSettingsView: View {
                         .onSubmit(add)
                     if form.urlDraft.trimmingCharacters(in: .whitespaces).isEmpty {
                         // 피그마에서 복사해 온 링크를 한 번에 넣고 더한다
-                        Button(form.adding ? "확인하는 중…" : "붙여넣기") { pasteAndAdd() }
+                        Button(form.adding ? "확인하는 중" : "붙여넣기") { pasteAndAdd() }
                             .buttonStyle(NotionButtonStyle(kind: .primary))
                             .disabled(form.adding || !settings.hasToken)
                             .tip("복사해 둔 피그마 링크를 넣고 바로 더합니다")
                     } else {
-                        Button(form.adding ? "확인하는 중…" : "더하기", action: add)
+                        Button(form.adding ? "확인하는 중" : "더하기", action: add)
                             .buttonStyle(NotionButtonStyle(kind: .primary))
                             .disabled(form.adding || !settings.hasToken)
                     }
@@ -150,7 +149,7 @@ struct DesignSettingsView: View {
         return SettingRow(source.name.isEmpty ? source.fileKey : source.name, sync.errors[source.fileKey] ?? detail,
                           detailTint: sync.errors[source.fileKey] == nil ? nil : WL.waiting) {
             HStack(spacing: 6) {
-                Button(sync.fetching == source.fileKey ? "가져오는 중…" : sync.isBusy(source.fileKey) ? "대기 중" : "가져오기") {
+                Button(sync.fetching == source.fileKey ? "가져오는 중" : sync.isBusy(source.fileKey) ? "대기 중" : "가져오기") {
                     sync.sync(only: source.fileKey)
                 }
                 .buttonStyle(NotionButtonStyle())
@@ -347,8 +346,8 @@ struct DesignAlertPicker: View {
                     }
                 }
                 .padding(.horizontal, 10).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(WL.surface))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(WL.border, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WL.surface))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(WL.border, lineWidth: 1))
                 let parents = allParents(nodes)
                 Button(choice.folded.isEmpty ? "모두 접기" : "모두 펼치기") {
                     choice.folded = choice.folded.isEmpty ? Set(parents) : []

@@ -202,7 +202,7 @@ struct ClipboardSettingsView: View {
 
     @ViewBuilder private var history: some View {
         GroupedSection("기록", footer: "기록은 \((prefs.dataFolder.path as NSString).abbreviatingWithTildeInPath)에 있습니다. 멈추면 그동안 복사한 것은 남기지 않습니다.") {
-            GroupedRow("클립 \(prefs.historyCount)개, 고정 \(prefs.pinnedCount)개, 계정 \(prefs.accountCount)개 · \(ByteCountFormatter.string(fromByteCount: prefs.dataBytes, countStyle: .file))", icon: "tray.full") {
+            GroupedRow("클립 \(prefs.historyCount)개, 고정 \(prefs.pinnedCount)개, 계정 \(prefs.accountCount)개 · \(FileSize.text(prefs.dataBytes))", icon: "tray.full") {
                 Button("폴더 열기") { NSWorkspace.shared.open(prefs.dataFolder) }.controlSize(.small)
             }
             GroupedRow(prefs.paused ? "기록을 멈췄습니다" : "복사할 때마다 기록합니다", icon: prefs.paused ? "pause.circle" : "record.circle") {

@@ -251,8 +251,9 @@ struct WorkLogPreview: View {
                     if settings.hasTeams(.chat) {
                         Button { page.confirmingTeams = true } label: {
                             HStack {
-                                if sync.postingTeams { ProgressView().controlSize(.small) }
-                                Label("팀즈 채팅에 올리기", systemImage: "bubble.left.and.bubble.right")
+                                if sync.postingTeams { Spinner(size: 13, tint: .white, label: "올리는 중") }
+                                else { Image(systemName: "bubble.left.and.bubble.right") }
+                                Text("팀즈 채팅에 올리기")
                             }
                         }
                         .buttonStyle(NotionButtonStyle(fill: true))
@@ -279,7 +280,7 @@ struct WorkLogPreview: View {
         let stale = draft.stale
         return VStack(alignment: .trailing, spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(dayHeader).font(.system(size: 13.5)).foregroundStyle(WL.text)
+                Text(dayHeader).font(.system(size: 13)).foregroundStyle(WL.text)
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, -9)
                     .textSelection(.enabled)
                 ReportText(text: draft.text, placeholder: false) { text in
@@ -325,8 +326,8 @@ struct WorkLogPreview: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    if busy { ProgressView().controlSize(.small) }
-                    Label(busy ? "다듬는 중…" : "Claude로 다듬기", systemImage: "pencil.line")
+                    if busy { Spinner(size: 13) } else { Image(systemName: "pencil.line") }
+                    Text(busy ? "다듬는 중" : "Claude로 다듬기")
                 }
             }
             .buttonStyle(TextLinkButtonStyle())
@@ -364,7 +365,7 @@ struct WorkLogPreview: View {
         return VStack(alignment: .trailing, spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 // 머리줄은 진행 사항 보고서처럼 글 맨 위에 보이되, 날짜에서 만들므로 고쳐 쓰지는 않는다
-                Text(dayHeader).font(.system(size: 13.5)).foregroundStyle(WL.text)
+                Text(dayHeader).font(.system(size: 13)).foregroundStyle(WL.text)
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, -9)
                     .textSelection(.enabled)
                 ReportText(text: savedPlan ?? generated, placeholder: false) { text in
@@ -377,7 +378,7 @@ struct WorkLogPreview: View {
             .overlay(alignment: .topLeading) {
                 if reportBody.isEmpty {
                     Text("기간 중인 프로젝트, 어제 끝내지 못한 일, 오늘 적은 일로 만들어집니다. 여기에 바로 써도 됩니다.")
-                        .font(.system(size: 13.5)).foregroundStyle(WL.muted)
+                        .font(.system(size: 13)).foregroundStyle(WL.muted)
                         .padding(.horizontal, 16).padding(.top, 32).allowsHitTesting(false)
                 }
             }
@@ -492,9 +493,8 @@ struct WorkLogPreview: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button { send(chosen) } label: {
                             HStack {
-                                if sync.sending { ProgressView().controlSize(.small) }
-                                Label(chosen.count == updates.count ? "레드마인에 보내기" : "고른 \(chosen.count)건 보내기",
-                                      systemImage: "paperplane")
+                                if sync.sending { Spinner(size: 13, tint: .white, label: "보내는 중") } else { Image(systemName: "paperplane") }
+                                Text(chosen.count == updates.count ? "레드마인에 보내기" : "고른 \(chosen.count)건 보내기")
                             }
                         }
                         .buttonStyle(NotionButtonStyle(kind: .primary, fill: true))
@@ -754,7 +754,7 @@ struct WorkLogPreview: View {
                     .font(WL.heading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(current.project).font(WL.caption).foregroundStyle(WL.muted).lineLimit(1)
             } else {
-                Text(sync.unknownIssues.contains(update.issue) ? "레드마인에서 찾지 못했습니다. 번호를 확인하세요" : "일감 정보를 받는 중…")
+                Text(sync.unknownIssues.contains(update.issue) ? "레드마인에서 찾지 못했습니다. 번호를 확인하세요" : "일감 정보를 받는 중")
                     .font(WL.caption).foregroundStyle(sync.unknownIssues.contains(update.issue) ? WL.waiting : WL.quiet)
             }
         }
@@ -813,7 +813,7 @@ struct WorkLogPreview: View {
                     .font(.system(size: 13, weight: .medium)).monospacedDigit()
                     .foregroundStyle(selected ? Color.white : WL.text)
                     .frame(maxWidth: .infinity).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WL.accent : Color.primary.opacity(0.05)))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WL.accentFill : Color.primary.opacity(0.05)))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -840,9 +840,9 @@ struct WorkLogPreview: View {
         let noNote = page.redmineNoNote.contains(update.issue)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "checkmark.bubble").font(.system(size: 12.5, weight: .semibold))
+                Image(systemName: "checkmark.bubble").font(.system(size: 12, weight: .semibold))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("같은 댓글이 이미 있습니다").font(.system(size: 12.5, weight: .semibold))
+                    Text("같은 댓글이 이미 있습니다").font(.system(size: 12, weight: .semibold))
                     Text(!noNote ? "댓글도 다시 보냅니다"
                          : nothingElse(update) ? "진척률·칸도 이미 같아, 보내면 보낸 것으로만 표시합니다"
                          : "이번에는 댓글을 빼고 진척률·칸만 보냅니다")
@@ -1091,7 +1091,7 @@ struct WorkLogPreview: View {
                     }
                     .buttonStyle(TextLinkButtonStyle(tint: WL.accent))
                     .labelStyle(.titleAndIcon)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                 }
             }
             .padding(10)
@@ -1122,7 +1122,7 @@ struct WorkLogPreview: View {
                     CardSectionHeader(icon: "photo.on.rectangle.angled", title: "수정 전·후 화면",
                                       detail: plan.loading ? nil : off ? "붙이지 않음" : "\(plan.count)장 첨부") {
                         if plan.loading {
-                            ProgressView().controlSize(.mini)
+                            Spinner(size: 12)
                         } else if !plan.groups.isEmpty {
                             Toggle("", isOn: Binding(
                                 get: { !off },
@@ -1135,7 +1135,7 @@ struct WorkLogPreview: View {
                         }
                     }
                     if plan.loading {
-                        Text("MR에서 수정 전·후 화면을 찾는 중…").font(WL.caption).foregroundStyle(WL.muted)
+                        Text("MR에서 수정 전·후 화면을 찾는 중").font(WL.caption).foregroundStyle(WL.muted)
                     } else if plan.groups.isEmpty {
                         Text("이 일감에 맞는 화면이 없습니다").font(WL.caption).foregroundStyle(WL.muted)
                     } else if !off {
@@ -1156,7 +1156,7 @@ struct WorkLogPreview: View {
                             }
                             .buttonStyle(TextLinkButtonStyle(tint: WL.accent))
                             .labelStyle(.titleAndIcon)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                         }
                         if plan.dropped > 0 {
                             Label("한 댓글에 \(MRScreens.maxImages)장까지 붙어 뒤 화면 \(plan.dropped)장은 빠집니다", systemImage: "exclamationmark.circle")
@@ -1216,7 +1216,7 @@ struct WorkLogPreview: View {
                             Button("원래 일감으로") { page.screenPicks.moves[group.key] = nil }
                         }
                     } label: {
-                        Image(systemName: "arrow.left.arrow.right").font(.system(size: 11.5, weight: .semibold))
+                        Image(systemName: "arrow.left.arrow.right").font(.system(size: 12, weight: .semibold))
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .foregroundStyle(WL.muted)
@@ -1510,12 +1510,12 @@ private struct FieldChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 10, weight: .semibold))
-            Text(text).font(.system(size: 12.5, weight: .medium)).monospacedDigit()
+            Text(text).font(.system(size: 12, weight: .medium)).monospacedDigit()
         }
         .foregroundStyle(picked ? Color.white : WL.accent)
         .padding(.horizontal, 7)
         .frame(height: 20)
-        .background(Capsule().fill(picked ? WL.accent : WL.selected))
+        .background(Capsule().fill(picked ? WL.accentFill : WL.selected))
     }
 }
 

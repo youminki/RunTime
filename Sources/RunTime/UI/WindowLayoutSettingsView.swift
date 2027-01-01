@@ -101,7 +101,7 @@ struct WindowLayoutSettingsView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.groupedBackground))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.groupedBackground))
             }
         }
         .padding(.horizontal, 10)
@@ -120,7 +120,7 @@ struct WindowLayoutSettingsView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.groupedBackground))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.groupedBackground))
             }
         }
         .padding(.horizontal, 10)
@@ -153,9 +153,9 @@ struct WindowLayoutSettingsView: View {
                 .foregroundStyle(recording ? Color.white : problem != nil ? Palette.orange : key == nil ? Color.secondary : .primary)
                 .padding(.horizontal, 7)
                 .frame(minWidth: 44, minHeight: 20)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(recording ? Color.accentColor : Palette.groupedRow))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(recording ? WL.accentFill : Palette.groupedRow))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(problem != nil ? Palette.orange : Palette.separator, lineWidth: 0.5))
         }
         .buttonStyle(.plain)

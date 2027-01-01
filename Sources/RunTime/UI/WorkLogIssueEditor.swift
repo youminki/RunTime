@@ -128,8 +128,7 @@ private struct DateRow: View {
                 Text("비우기").tag(Mode.clear)
             }
             .labelsHidden()
-            .frame(width: mode == .set ? 116 : nil)
-            .frame(maxWidth: mode == .set ? nil : .infinity)
+            .frame(maxWidth: .infinity)
             if mode == .set {
                 DatePicker("", selection: Binding(
                     get: { value.flatMap(WorkDay.date) ?? Date() },

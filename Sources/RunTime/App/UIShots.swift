@@ -484,6 +484,8 @@ enum UIShots {
             ("main-settings-teams", .darkAqua, nil, mainSettings(.teams, engine: engine)),
             ("main-settings-teams-light", .aqua, nil, mainSettings(.teams, engine: engine)),
             ("problem-report", .aqua, nil, problemReport()),
+            ("loading", .aqua, nil, AnyView(LoadingSamples())),
+            ("loading-dark", .darkAqua, nil, AnyView(LoadingSamples())),
             ("problem-report-dark", .darkAqua, nil, problemReport()),
         ] + designScreens(engine: engine)
         // RUNTIME_SHOTS=main-,worklog-day처럼 이름 앞부분을 주면 그 화면만 찍는다
@@ -532,5 +534,36 @@ enum UIShots {
             }
             next()
         }
+    }
+}
+
+/// 받는 중 표시를 한 장에 모아 본다. 실제 화면에서는 받는 동안만 보여 찍기 어렵다.
+private struct LoadingSamples: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Spinner(size: 12)
+                Spinner()
+                Spinner(size: 18)
+                Button {} label: { HStack(spacing: 6) { Spinner(size: 13, tint: .white); Text("보내는 중") } }
+                    .buttonStyle(NotionButtonStyle(kind: .primary))
+                Button {} label: { HStack(spacing: 6) { Spinner(size: 13); Text("가져오는 중") } }
+                    .buttonStyle(NotionButtonStyle())
+            }
+            .padding(20)
+            Rectangle().fill(WL.border).frame(height: 1)
+            HStack(spacing: 0) {
+                SkeletonList()
+                Rectangle().fill(WL.border).frame(width: 1)
+                SkeletonList(style: .twoLines, rowHeight: 56)
+                Rectangle().fill(WL.border).frame(width: 1)
+                SkeletonList(style: .paragraph, rowHeight: 28)
+            }
+            .frame(height: 300)
+            Rectangle().fill(WL.border).frame(height: 1)
+            LoadingNote("피그마에서 그리는 중").frame(height: 160)
+        }
+        .frame(width: 900)
+        .background(WL.canvas)
     }
 }

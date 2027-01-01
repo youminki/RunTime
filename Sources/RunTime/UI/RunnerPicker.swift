@@ -147,7 +147,7 @@ struct RunnerPicker: View {
                     .textFieldStyle(.plain).font(.system(size: 15))
                     .onSubmit(make)
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.25)))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.25)))
                     .onPasteCommand(of: [.fileURL, .image]) { maker.take($0) }
                 FlowLayout(spacing: 6) {
                     ForEach(Self.examples, id: \.self) { example in
@@ -175,7 +175,7 @@ struct RunnerPicker: View {
         }
         .padding(14)
         .slotFrame(radius: 12)
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(GameKit.gold.opacity(maker.dropping ? 0.9 : 0), lineWidth: 2))
         .onDrop(of: [.fileURL, .image], isTargeted: $maker.dropping) { providers in
             maker.take(providers)
@@ -224,7 +224,7 @@ struct RunnerPicker: View {
     private var makeCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("펫 만들기").font(.system(size: 13.5, weight: .bold)).foregroundStyle(Theme.primary)
+                Text("펫 만들기").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.primary)
                 Text("설명이나 그림으로 이 Mac에서 새로 그립니다").font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
             }
             if factory.isWorking {
@@ -238,7 +238,7 @@ struct RunnerPicker: View {
         }
         .padding(10)
         .slotFrame(radius: 11)
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(GameKit.gold.opacity(maker.dropping ? 0.9 : 0), lineWidth: 2))
         .onDrop(of: [.fileURL, .image], isTargeted: $maker.dropping) { providers in
             maker.take(providers)
@@ -256,7 +256,7 @@ struct RunnerPicker: View {
                 Button(action: chooseReference) {
                     VStack(spacing: 1) {
                         Image(systemName: "plus").font(.system(size: 11, weight: .bold))
-                        Text("그림").font(.system(size: 11.5))
+                        Text("그림").font(.system(size: 12))
                     }
                     .foregroundStyle(Theme.secondary)
                     .frame(width: 40, height: 40)
@@ -281,7 +281,7 @@ struct RunnerPicker: View {
             if case .working(let text, let since, let done, let total) = factory.state {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
+                        Spinner(tint: Theme.secondary, label: text)
                         Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(Self.remaining(elapsed: context.date.timeIntervalSince(since), done: done, total: total))
@@ -327,7 +327,7 @@ struct RunnerPicker: View {
         HStack(spacing: 10) {
             Text("내 펫").font(.system(size: large ? 17 : 13.5, weight: .bold)).foregroundStyle(Theme.primary)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.tertiary)
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
                 TextField("이름으로 찾기", text: $filter.query)
                     .textFieldStyle(.plain).font(.system(size: large ? 14 : 12.5))
                 if !filter.query.isEmpty {
@@ -348,7 +348,7 @@ struct RunnerPicker: View {
     /// 설명 칸. 붙여 넣은 그림은 참고 그림으로 받는다.
     private var describeField: some View {
         TextField("어떤 펫을 만들까요?", text: $maker.text)
-            .textFieldStyle(.plain).font(.system(size: 13.5))
+            .textFieldStyle(.plain).font(.system(size: 13))
             .onSubmit(make)
             .padding(.horizontal, 10)
             .frame(height: 36)
@@ -361,7 +361,7 @@ struct RunnerPicker: View {
         Button(action: make) {
             HStack(spacing: 5) {
                 if factory.isWorking {
-                    ProgressView().controlSize(.small)
+                    Spinner(tint: Theme.secondary, label: "그리는 중")
                 } else {
                     Image(systemName: "paintbrush.pointed.fill").font(.system(size: 12, weight: .bold))
                 }
@@ -410,14 +410,14 @@ struct RunnerPicker: View {
 
     private func statusLine(_ text: String, color: Color, redraw: Bool) -> some View {
         HStack(spacing: 10) {
-            Text(text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if redraw {
                 Button("다시 그리기") { factory.redraw(settings: settings) }
-                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .bold)).foregroundStyle(GameKit.gold)
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .bold)).foregroundStyle(GameKit.gold)
                     .tip("같은 설명과 그림으로 다시 그립니다")
                 Button("Petdex에 올리기") { factory.shareToPetdex() }
-                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.secondary)
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
                     .tip("zip을 다운로드 폴더에 만들고 Petdex 제출 페이지를 엽니다. 올리면 다른 Mac에서도 바로 받습니다")
             }
             Button { factory.dismiss() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
@@ -492,7 +492,17 @@ struct RunnerPicker: View {
     /// 받은 펫·직접 만든 펫 칸.
     @ViewBuilder
     private func petTile(_ pet: PetdexStore.Pet) -> some View {
-        if let character = petdex.character(for: pet) {
+        switch petdex.prepared(pet) {
+        case .unreadable: EmptyView()
+        case .preparing:
+            VStack(spacing: 3) {
+                SkeletonList(style: .tile, label: "펫을 준비하는 중").frame(height: large ? 76 : 56)
+                Text(pet.name).font(.system(size: large ? 13 : 12)).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .modifier(TileFrame(gameStyle: gameStyle, selected: false, live: false))
+        case .ready(let character):
             let id = PetdexStore.storageID(pet.slug)
             let selected = settings.customRunnerID == id
             selectable(id, action: { settings.customRunnerID = id }) {
@@ -586,7 +596,7 @@ struct RunnerPicker: View {
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Palette.characterBackdrop.opacity(selected ? 1 : (live ? 0.85 : 0.6))))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor.opacity(0.9) : Color.primary.opacity(0.06), lineWidth: 1))
+                        .strokeBorder(selected ? WL.accent.opacity(0.9) : Color.primary.opacity(0.06), lineWidth: 1))
             }
         }
     }
@@ -774,7 +784,7 @@ enum RunnerImport {
         panel.message = "움직이는 GIF 하나, 또는 프레임 PNG 여러 장을 고르세요. 직접 만들었거나 쓸 권리가 있는 그림만 불러오고, 불러온 그림은 이 Mac에만 둡니다."
         panel.prompt = "불러오기"
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
-        report("그림을 불러오는 중…", false)
+        report("그림을 불러오는 중", false)
         CustomRunnerStore.shared.importImages(from: panel.urls) { result in
             switch result {
             case .success(let custom):

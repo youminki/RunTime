@@ -111,7 +111,7 @@ final class PetFactory: ObservableObject {
         guessing = false
         replacing = last
         pendingName = last.pet.name
-        state = .working("고칠 점을 정리하는 중…", since: Date(), done: 0, total: 9)
+        state = .working("고칠 점을 정리하는 중", since: Date(), done: 0, total: 9)
         ReportPolisher.request(ask, system: Self.translatePrompt, model: "haiku", folder: Self.temp) { [weak self] result in
             guard let self, self.job == current else { return }
             let english = ((try? result.get()) ?? ask).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -159,7 +159,7 @@ final class PetFactory: ObservableObject {
 
     /// 화면 점검 도구가 만드는 중 화면을 찍을 때 쓴다.
     func showProgressForShots(previews: [URL]) {
-        state = .working("걷는 동작을 그리는 중…", since: Date().addingTimeInterval(-150), done: 3, total: 9)
+        state = .working("걷는 동작을 그리는 중", since: Date().addingTimeInterval(-150), done: 3, total: 9)
         self.previews = previews
     }
 
@@ -186,7 +186,7 @@ final class PetFactory: ObservableObject {
         }
         job += 1
         let current = job
-        state = .working("Petdex에 올리는 중…", since: Date(), done: 0, total: 1)
+        state = .working("Petdex에 올리는 중", since: Date(), done: 0, total: 1)
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Self.submit(staging, progress: { text in
                 DispatchQueue.main.async { if self.job == current { self.state = .working(text, since: Date(), done: 0, total: 1) } }
@@ -219,7 +219,7 @@ final class PetFactory: ObservableObject {
             let login = run(npx, ["--yes", "petdex", "login"], path: environment, timeout: 300)
             guard login.status == 0 else { return .failed("Petdex 로그인을 마치지 못했습니다. 다시 눌러 주세요") }
         }
-        progress("Petdex에 올리는 중…")
+        progress("Petdex에 올리는 중")
         let result = run(npx, ["--yes", "petdex", "submit", folder.path], path: environment, timeout: 180)
         if result.status == 0 { return .submitted }
         let output = result.output
@@ -351,7 +351,7 @@ final class PetFactory: ObservableObject {
                     try? FileManager.default.copyItem(at: folder.appendingPathComponent("c\(index + 1).png"),
                                                       to: checked.appendingPathComponent("\(index + 1).png"))
                 }
-                self.state = .working("찾은 그림이 '\(name)'이 맞는지 보는 중…", since: Date(), done: 0, total: 9)
+                self.state = .working("찾은 그림이 '\(name)'이 맞는지 보는 중", since: Date(), done: 0, total: 9)
                 ReportPolisher.request("요청한 캐릭터: \(name) (\(text))", system: Self.verifyPrompt, model: "sonnet", tools: ["Read"],
                                        folder: checked) { result in
                     guard self.job == current else { return }
@@ -385,7 +385,7 @@ final class PetFactory: ObservableObject {
     /// 그림 스크립트를 돌린다. `original`·`originalReferences`는 다시 그리기·고치기에 남길 처음 요청이다.
     private func start(description: String, edit: String? = nil, references: [URL], original: String,
                        originalReferences: [URL], settings: AppSettings, job current: Int) {
-        state = .working(isPrepared ? "그림 모델을 띄우는 중…" : "처음 한 번 그림 도구와 모델을 받는 중입니다 (약 5GB)…",
+        state = .working(isPrepared ? "그림 모델을 띄우는 중" : "처음 한 번 그림 도구와 모델을 받는 중입니다 (약 5GB)",
                          since: Date(), done: 0, total: 9)
         let name = pendingName
         DispatchQueue.global(qos: .userInitiated).async {
@@ -402,7 +402,7 @@ final class PetFactory: ObservableObject {
             self.start(description: description, references: references, original: text, originalReferences: references,
                        settings: settings, job: current)
         }
-        state = .working("Claude가 생김새와 이름을 정리하는 중…", since: Date(), done: 0, total: 9)
+        state = .working("Claude가 생김새와 이름을 정리하는 중", since: Date(), done: 0, total: 9)
         let asked = text.isEmpty ? "참고 그림 속 캐릭터" : text
         ReportPolisher.request(asked, system: Self.describePrompt, model: "sonnet", folder: Self.temp) { [weak self] result in
             guard let self, self.job == current else { return }
@@ -412,7 +412,7 @@ final class PetFactory: ObservableObject {
             self.pendingName = answer.name ?? (text.count <= 10 ? text : String(text.prefix(10)))
             // Claude도 원작 생김새를 헷갈릴 수 있어(맹구를 다른 맹구로 그렸다) 원작 캐릭터는 웹에서 그림을 찾아 따라 그린다
             guard answer.character, references.isEmpty else { return start(String(look.prefix(400))) }
-            self.state = .working("웹에서 '\(self.pendingName)' 그림을 찾는 중…", since: Date(), done: 0, total: 9)
+            self.state = .working("웹에서 '\(self.pendingName)' 그림을 찾는 중", since: Date(), done: 0, total: 9)
             self.findReferences(for: text, name: self.pendingName, job: current) { found in
                 guard self.job == current else { return }
                 if found.isEmpty {
@@ -506,20 +506,20 @@ final class PetFactory: ObservableObject {
         var failure: String?
         let status = try python(arguments, job: current) { event in
             switch event["step"] as? String {
-            case "load": self.progress("그림 모델을 띄우는 중…", done: 0, total: 9, job: current)
-            case "base": self.progress("기본 모습을 그리는 중…", done: 0, total: 9, job: current)
-            case "side": self.progress("옆모습을 그리는 중…", done: 1, total: 9, job: current)
+            case "load": self.progress("그림 모델을 띄우는 중", done: 0, total: 9, job: current)
+            case "base": self.progress("기본 모습을 그리는 중", done: 0, total: 9, job: current)
+            case "side": self.progress("옆모습을 그리는 중", done: 1, total: 9, job: current)
             case "row":
                 let done = event["done"] as? Int ?? 0, total = event["total"] as? Int ?? 9
                 let name = Self.rowNames[event["state"] as? String ?? ""] ?? "동작"
-                self.progress("\(name) 동작을 그리는 중…", done: done, total: total, job: current)
+                self.progress("\(name) 동작을 그리는 중", done: done, total: total, job: current)
             case "preview":
                 if let path = event["path"] as? String {
                     let url = URL(fileURLWithPath: path)
                     DispatchQueue.main.async { if self.job == current { self.previews.append(url) } }
                 }
-            case "review": self.progress("Claude가 칸마다 같은 캐릭터인지 보는 중…", done: 8, total: 9, job: current)
-            case "pack": self.progress("시트로 묶는 중…", done: 9, total: 9, job: current)
+            case "review": self.progress("Claude가 칸마다 같은 캐릭터인지 보는 중", done: 8, total: 9, job: current)
+            case "pack": self.progress("시트로 묶는 중", done: 9, total: 9, job: current)
             case "failed": failure = event["reason"] as? String
             default: break
             }

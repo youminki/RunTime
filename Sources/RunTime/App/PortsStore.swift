@@ -155,10 +155,10 @@ final class PortsStore: ObservableObject {
         let sequence = scanSequence
         let box = ScanBox()
         let finished = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             box.result = Self.scan()
             finished.signal()
-            DispatchQueue.main.async { [weak self] in if let result = box.result { self?.apply(result, sequence: sequence) } }
+            DispatchQueue.main.async { if let result = box.result { self?.apply(result, sequence: sequence) } }
         }
         if finished.wait(timeout: .now() + timeout) == .success, let result = box.result { apply(result, sequence: sequence) }
     }

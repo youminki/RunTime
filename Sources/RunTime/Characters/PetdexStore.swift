@@ -107,7 +107,7 @@ final class PetdexStore: ObservableObject {
     @Published private(set) var pets: [Pet] = []
     @Published private(set) var installing: Set<String> = []
 
-    private var characters: [String: RunnerCharacter] = [:]
+    private var characters: [String: RunnerCharacter] = [:] { didSet { unreadable.removeAll() } }
     private var catalogRequest: URLSessionTask?
 
     private init() {
@@ -146,6 +146,36 @@ final class PetdexStore: ObservableObject {
                                         rig: FittedRig(rig), fixedTheme: .natural)
         characters[pet.slug] = character
         return character
+    }
+
+    enum Prepared {
+        case ready(RunnerCharacter), preparing, unreadable
+    }
+
+    private var preparing: [Pet] = []
+    private var unreadable = Set<String>()
+
+    /// 목록에 그릴 캐릭터. 처음 보는 펫은 그림을 재느라 한 마리에 수십 ms가 걸려, 창을 여는 동안 멈추지 않게 한 마리씩 나눠 준비한다.
+    func prepared(_ pet: Pet) -> Prepared {
+        if let cached = characters[pet.slug] { return .ready(cached) }
+        // 점검 명령은 한 번만 그리고 찍는다
+        if CommandLine.arguments.count > 1 { return character(for: pet).map(Prepared.ready) ?? .unreadable }
+        if unreadable.contains(pet.slug) { return .unreadable }
+        if !preparing.contains(where: { $0.slug == pet.slug }) {
+            preparing.append(pet)
+            if preparing.count == 1 { prepareNext() }
+        }
+        return .preparing
+    }
+
+    private func prepareNext() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+            guard let self, let pet = self.preparing.first else { return }
+            if self.character(for: pet) == nil { self.unreadable.insert(pet.slug) } else { self.unreadable.remove(pet.slug) }
+            self.preparing.removeFirst()
+            self.objectWillChange.send()
+            if !self.preparing.isEmpty { self.prepareNext() }
+        }
     }
 
     func isInstalled(_ slug: String) -> Bool { pets.contains { $0.slug == slug } }

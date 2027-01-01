@@ -234,11 +234,7 @@ private struct RedmineIssueTable: View {
                     } else if rows.isEmpty {
                         columnHeader(columns, timeline: timeline)
                         if store.loading {
-                            VStack(spacing: 10) {
-                                ProgressView()
-                                Text("\(store.scope.title) 불러오는 중").font(WL.meta).foregroundStyle(WL.muted)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            SkeletonList(label: "\(store.scope.title) 받는 중")
                         } else {
                             VStack(spacing: 10) {
                                 message(emptyText, icon: "tray").frame(height: 90)
@@ -307,7 +303,7 @@ private struct RedmineIssueTable: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(store.scope.title).font(WL.title).lineLimit(1)
                 if let count, !store.loading || count > 0 { Text("\(count)건").font(WL.number).foregroundStyle(WL.quiet) }
-                if store.loading && !store.issues.isEmpty { ProgressView().controlSize(.small) }
+                if store.loading && !store.issues.isEmpty { Spinner() }
                 if case .project(let project) = store.scope { ReportNameMenu(project: project.name) }
                 Spacer()
                 searchField
@@ -345,26 +341,15 @@ private struct RedmineIssueTable: View {
                     .menuStyle(.borderlessButton).fixedSize()
                     Rectangle().fill(WL.border).frame(width: 1, height: 16)
                 }
-                // 칩이 늘어도 머리가 표보다 넓어지지 않게 남는 폭 안에서 옆으로 넘긴다
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(store.layout == .activity ? [] : RedmineStore.Quick.allCases.filter { $0 != .all }, id: \.self) { quick in
-                            let count = store.count(quick)
-                            if count > 0 || store.quick == quick {
-                                Button { store.quick = store.quick == quick ? .all : quick } label: {
-                                    HStack(spacing: 4) {
-                                        Text(quick.rawValue)
-                                        Text("\(count)").monospacedDigit().opacity(0.7)
-                                    }
-                                }
-                                .buttonStyle(ChipButtonStyle(selected: store.quick == quick))
-                                .fixedSize()
-                            }
-                        }
+                if store.layout != .activity {
+                    let quicks = RedmineStore.Quick.allCases.filter { $0 != .all && (store.count($0) > 0 || store.quick == $0) }
+                    // 창이 좁으면 칩이 잘리지 않게 메뉴 하나로 접는다
+                    ViewThatFits(in: .horizontal) {
+                        quickChips(quicks)
+                        quickMenu(quicks)
                     }
+                    .layoutPriority(1)
                 }
-                .opacity(store.layout == .activity ? 0 : 1)
-                .disabled(store.layout == .activity)
                 Spacer(minLength: 8)
                 if store.layout == .timeline {
                     legend
@@ -385,10 +370,36 @@ private struct RedmineIssueTable: View {
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
                 .tip("트리는 상위 아래에 하위를, 일정은 기간을 막대로, 보드는 상태별 칸으로, 달력은 기한 날에, 작업 내역은 사람들의 댓글과 변경을 시간순으로 보입니다")
             }
+            // 칩이 메뉴로 접혀도 아래 표가 움직이지 않게 한다
+            .frame(minHeight: 24)
         }
         .padding(.horizontal, 20)
         .padding(.top, 18)
         .padding(.bottom, 12)
+    }
+
+    private func quickChips(_ quicks: [RedmineStore.Quick]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(quicks, id: \.self) { quick in
+                Button { store.quick = store.quick == quick ? .all : quick } label: {
+                    HStack(spacing: 4) {
+                        Text(quick.rawValue)
+                        Text("\(store.count(quick))").monospacedDigit().opacity(0.7)
+                    }
+                }
+                .buttonStyle(ChipButtonStyle(selected: store.quick == quick))
+                .fixedSize()
+            }
+        }
+    }
+
+    private func quickMenu(_ quicks: [RedmineStore.Quick]) -> some View {
+        Menu(store.quick == .all ? "빠른 거르기" : "\(store.quick.rawValue) \(store.count(store.quick))") {
+            ForEach(quicks, id: \.self) { quick in
+                Toggle("\(quick.rawValue) \(store.count(quick))", isOn: Binding(get: { store.quick == quick }, set: { store.quick = $0 ? quick : .all }))
+            }
+        }
+        .menuStyle(.borderlessButton).fixedSize()
     }
 
     /// 칸 값으로 다시 거르기. 조건이 있으면 그 수를 보인다.
@@ -439,7 +450,7 @@ private struct RedmineIssueTable: View {
         let projects = Set(store.issues.filter { ids.contains($0.id) }.map(\.project.id))
         let people = projects.count == 1 ? projects.first.flatMap { store.people[$0] } ?? [] : []
         return HStack(spacing: 10) {
-            Text(store.bulkRunning ? "고치는 중…" : ids.isEmpty ? "고른 일감이 모두 가려졌습니다" : "\(ids.count)건 고름").font(WL.meta.weight(.semibold))
+            Text(store.bulkRunning ? "고치는 중" : ids.isEmpty ? "고른 일감이 모두 가려졌습니다" : "\(ids.count)건 고름").font(WL.meta.weight(.semibold))
             if store.checked.count > ids.count {
                 Text("\(store.checked.count - ids.count)건은 숨겨져 제외").font(WL.caption).foregroundStyle(WL.waiting)
             }
@@ -477,7 +488,7 @@ private struct RedmineIssueTable: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Capsule().fill(WL.surface))
         .overlay(Capsule().strokeBorder(WL.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        .floatingShadow()
         .padding(.bottom, 16)
         .disabled(store.bulkRunning)
         .task(id: projects) { if projects.count == 1, let id = projects.first { store.loadPeople(project: id) } }
@@ -512,7 +523,7 @@ private struct RedmineIssueTable: View {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
             TextField("찾기 · Enter로 전체 찾기, #번호로 열기", text: $store.search).textFieldStyle(.plain).font(WL.meta)
                 .onSubmit { store.submitSearch() }
-            if store.searching { ProgressView().controlSize(.mini) }
+            if store.searching { Spinner(size: 12, label: "찾는 중") }
             if !store.search.isEmpty {
                 Button { store.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(WL.muted) }
                     .buttonStyle(.plain)
@@ -661,7 +672,7 @@ private struct RedmineActivity: View {
                 }
                 .menuStyle(.borderlessButton).fixedSize()
                 if store.activityLoading {
-                    ProgressView().controlSize(.small)
+                    Spinner(label: "이력을 모으는 중")
                     if store.activityProgress.total > 0 {
                         Text("이력 \(store.activityProgress.done)/\(store.activityProgress.total)건")
                             .font(WL.caption.monospacedDigit()).foregroundStyle(WL.quiet)
@@ -678,10 +689,11 @@ private struct RedmineActivity: View {
             }
             .padding(.horizontal, 20).frame(height: 42)
             Rectangle().fill(WL.border).frame(height: 1)
-            if items.isEmpty {
+            if items.isEmpty, store.activityLoading {
+                SkeletonList(style: .twoLines, rowHeight: 52, label: "이력을 모으는 중").padding(.top, 8)
+            } else if items.isEmpty {
                 VStack(spacing: 8) {
-                    if store.activityLoading { ProgressView() }
-                    Text(store.activityLoading ? "이력을 모으는 중" : store.activityError != nil && all.isEmpty ? "작업 내역을 받지 못했습니다"
+                    Text(store.activityError != nil && all.isEmpty ? "작업 내역을 받지 못했습니다"
                          : all.isEmpty ? "이 기간에 작업 내역이 없습니다" : "조건에 맞는 작업 내역이 없습니다")
                         .font(WL.meta).foregroundStyle(WL.muted)
                 }
@@ -909,7 +921,7 @@ private struct RedmineMonth: View {
             .opacity(inMonth ? 1 : 0.4)
             ForEach(issues.prefix(3)) { issue in
                 Button { store.selected = issue.id } label: {
-                    Text(issue.subject).font(.system(size: 11.5)).lineLimit(1)
+                    Text(issue.subject).font(.system(size: 12)).lineLimit(1)
                         .foregroundStyle(isLate(issue) ? Palette.red : Color.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4).frame(height: 18)
@@ -1213,7 +1225,7 @@ struct RedmineIssueSheet: View {
                         .padding(20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        VStack { ProgressView() }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        SkeletonList(style: .paragraph, rowHeight: 28, label: "일감을 받는 중").padding(.top, 16)
                     }
                 }
             }
@@ -1241,7 +1253,7 @@ struct RedmineIssueSheet: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    LoadingNote("그림을 받는 중")
                 }
             }
             .frame(minWidth: 760, idealWidth: 1000, minHeight: 520, idealHeight: 720)
@@ -1268,7 +1280,7 @@ struct RedmineIssueSheet: View {
             if let index { Text("\(index + 1) / \(ids.count)").font(WL.caption.monospacedDigit()).foregroundStyle(WL.quiet) }
             Spacer()
             if let id = store.selected, let issue = store.details[id] {
-                if store.saving.contains(id) || store.loadingDetail == id { ProgressView().controlSize(.small) }
+                if store.saving.contains(id) || store.loadingDetail == id { Spinner() }
                 // 지켜보는 사람을 볼 권한이 없으면 목록이 없어 지금 상태를 알 수 없다
                 if let me = store.me, let watchers = issue.watchers {
                     let watching = watchers.contains { $0.id == me.id }
@@ -1309,7 +1321,7 @@ struct RedmineIssueSheet: View {
 
     private func content(_ issue: Redmine.Issue) -> some View {
         VStack(spacing: 0) {
-        SlimScrollView {
+        SlimScrollView(keepsGutter: true) {
             VStack(alignment: .leading, spacing: 22) {
                 header(issue)
                 fields(issue)
@@ -1347,6 +1359,8 @@ struct RedmineIssueSheet: View {
             .padding(.vertical, 12)
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity)
+            // 위 내용이 스크롤 막대만큼 왼쪽으로 물러나 있어 같은 자리에서 시작하게 맞춘다
+            .padding(.trailing, SlimScroller.width)
         }
         .id(issue.id)
     }
@@ -1573,7 +1587,6 @@ struct RedmineIssueSheet: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: 36)
-        .overlay(alignment: .bottom) { Hairline(color: WL.border) }
     }
 
     /// 값 자리에 둔 메뉴. 값 글자에 작은 화살표를 붙여 누를 수 있다는 것을 보인다.
@@ -1741,7 +1754,7 @@ struct RedmineIssueSheet: View {
                     HStack(spacing: 8) {
                         Image(systemName: "doc").foregroundStyle(WL.muted).frame(width: 16)
                         Text(file.filename).font(WL.meta).lineLimit(1).truncationMode(.middle)
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(file.filesize), countStyle: .file))
+                        Text(FileSize.text(Int64(file.filesize)))
                             .font(WL.caption).foregroundStyle(WL.quiet)
                         Spacer(minLength: 0)
                         if let author = file.author { Text(author.name).font(WL.caption).foregroundStyle(WL.quiet) }
@@ -1978,7 +1991,7 @@ struct RedmineIssueSheet: View {
                 .tip(store.cannotWritePrivate(issue) ? "내 역할에 비공개 댓글 권한이 없습니다" : "권한이 있는 사람에게만 보이는 댓글")
                 Text("[작업 내용]처럼 대괄호 머리를 쓰면 단락이 나뉩니다").font(WL.caption).foregroundStyle(WL.quiet)
                 Spacer()
-                Button(store.sending.contains(issue.id) ? "보내는 중…" : "댓글 남기기") {
+                Button(store.sending.contains(issue.id) ? "보내는 중" : "댓글 남기기") {
                     // 한글을 조합하는 중에 ⌘↩를 누르면 마지막 글자가 아직 글에 없어 조합을 끝낸 뒤 읽는다
                     if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.hasMarkedText() { editor.unmarkText() }
                     DispatchQueue.main.async {
@@ -2143,13 +2156,12 @@ struct RedmineNewIssueSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("새 일감").font(WL.title).padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 14)
-            Rectangle().fill(WL.border).frame(height: 1)
-            VStack(spacing: 6) {
+            Text("새 일감").font(WL.heading).foregroundStyle(WL.muted).padding(.horizontal, WL.gutter).padding(.top, 20)
+            VStack(spacing: 8) {
                 TextField("제목", text: $draft.subject).textFieldStyle(.plain).font(.system(size: 17, weight: .semibold))
                 Rectangle().fill(WL.border).frame(height: 1)
             }
-            .padding(.horizontal, 24).padding(.top, 16)
+            .padding(.horizontal, WL.gutter).padding(.top, 12)
             Form {
                 Picker("프로젝트", selection: $draft.projectID) {
                     ForEach(store.projects) { Text($0.name).tag(Int?.some($0.id)) }
@@ -2159,7 +2171,8 @@ struct RedmineNewIssueSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("설명")
-                    TextEditor(text: $draft.description).font(WL.body).frame(height: 120).padding(4)
+                    TextEditor(text: $draft.description).font(WL.body).scrollContentBackground(.hidden)
+                        .frame(height: 120).padding(6).wlSurface(radius: WL.inner)
                 }
                 Picker("우선순위", selection: $draft.priorityID) {
                     Text("기본값").tag(Int?.none)
@@ -2170,16 +2183,19 @@ struct RedmineNewIssueSheet: View {
                     if let me = store.me { Text("나에게 (\(me.name))").tag(Int?.some(me.id)) }
                     ForEach((draft.projectID.flatMap { store.people[$0] } ?? []).filter { $0.id != store.me?.id }) { Text($0.name).tag(Int?.some($0.id)) }
                 }
-                LabeledContent("상위 일감") {
-                    TextField("", text: $draft.parent, prompt: Text("번호 (선택)")).textFieldStyle(.roundedBorder).frame(width: 120)
+                HStack {
+                    Text("상위 일감")
+                    Spacer()
+                    TextField("", text: $draft.parent, prompt: Text("번호 (선택)")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 120)
                 }
                 dateRow("시작일", on: $draft.hasStart, date: $draft.start)
                 dateRow("완료 기한", on: $draft.hasDue, date: $draft.due)
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
             .font(WL.meta)
             if let error = draft.error {
-                Text(error).font(WL.meta).foregroundStyle(Palette.red).padding(.horizontal, 24).padding(.top, 8)
+                Text(error).font(WL.meta).foregroundStyle(Palette.red).padding(.horizontal, WL.gutter).padding(.top, 8)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -2203,7 +2219,7 @@ struct RedmineNewIssueSheet: View {
                     .disabled(!ready || draft.sending)
                     .tip("⌘↩")
             }
-            .padding(16)
+            .padding(.horizontal, WL.gutter).padding(.vertical, 16)
         }
         .frame(width: 560, height: 640)
         .background(WL.canvas)
@@ -2294,10 +2310,6 @@ private struct Initials: View {
     }
 }
 
-private extension String {
-    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
-}
-
 // MARK: - HTML 글
 
 /// 레드마인이 HTML로 저장한 설명·댓글을 글로 보인다. HTML 해석은 메인 스레드에서 WebKit을 돌려 한 건에 수십 ms가 걸려,
@@ -2360,7 +2372,7 @@ final class HTMLCache {
         let safe = RedmineNote.safeHTML(html)
         let parsed: NSMutableAttributedString
         if safe.contains("<") {
-            let wrapped = "<meta charset=\"utf-8\"><div style=\"font-family:-apple-system;font-size:13.5px\">\(safe)</div>"
+            let wrapped = "<meta charset=\"utf-8\"><div style=\"font-family:-apple-system;font-size:13px\">\(safe)</div>"
             guard let data = wrapped.data(using: .utf8),
                   let html = try? NSMutableAttributedString(
                     data: data,
@@ -2371,7 +2383,7 @@ final class HTMLCache {
             parsed = html
         } else {
             // 평문 댓글(옛 Textile)은 줄바꿈을 살려 그대로 보인다
-            parsed = NSMutableAttributedString(string: RedmineNote.decodeEntities(safe), attributes: [.font: NSFont.systemFont(ofSize: 13.5)])
+            parsed = NSMutableAttributedString(string: RedmineNote.decodeEntities(safe), attributes: [.font: NSFont.systemFont(ofSize: 13)])
         }
         let full = NSRange(location: 0, length: parsed.length)
         parsed.removeAttribute(.foregroundColor, range: full)

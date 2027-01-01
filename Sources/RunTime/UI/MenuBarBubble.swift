@@ -397,7 +397,7 @@ final class MenuBarBubble {
                     if total > 1 {
                         HStack(spacing: 2) {
                             arrow("chevron.left", label: "앞 소식") { turn(-1) }
-                            Text("\(position)/\(total)").font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            Text("\(position)/\(total)").font(.system(size: 12, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(.white.opacity(0.6))
                             arrow("chevron.right", label: "다음 소식") { turn(1) }
                         }
@@ -414,7 +414,7 @@ final class MenuBarBubble {
                     ForEach(content.items, id: \.self) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Circle().fill(GameKit.gold).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
-                            Text(item).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.88))
+                            Text(item).font(.system(size: 12)).foregroundStyle(.white.opacity(0.88))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -434,7 +434,7 @@ final class MenuBarBubble {
                         .overlay(alignment: .topTrailing) {
                             if content.editing != nil {
                                 Button(action: edit) {
-                                    Label("고치기", systemImage: "pencil").font(.system(size: 11.5, weight: .semibold))
+                                    Label("고치기", systemImage: "pencil").font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(.white.opacity(0.75))
                                         .padding(.horizontal, 7).frame(height: 20)
                                         .background(Capsule().fill(Color(white: 0.2)))
@@ -453,7 +453,7 @@ final class MenuBarBubble {
                     }
                 }
                 if let flash {
-                    Text(flash).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(GameKit.gold)
+                    Text(flash).font(.system(size: 12, weight: .semibold)).foregroundStyle(GameKit.gold)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if total > 1 {
@@ -491,8 +491,8 @@ final class MenuBarBubble {
             }
             .padding(12)
             .frame(width: content.report == nil ? 280 : 320, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.11)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.11)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
             .overlay(alignment: tailBelow ? .bottomLeading : .topLeading) {
                 // 러너·펫을 가리키는 꼬리
                 Rectangle().fill(Color(white: 0.11)).frame(width: 10, height: 10).rotationEffect(.degrees(45))
@@ -507,7 +507,7 @@ final class MenuBarBubble {
         private func reportBox(_ report: String) -> some View {
             let rows = report.components(separatedBy: "\n").reduce(0) { $0 + max(1, ($1.count + 35) / 36) }
             return ScrollView {
-                Text(report).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.88)).lineSpacing(2)
+                Text(report).font(.system(size: 12)).foregroundStyle(.white.opacity(0.88)).lineSpacing(2)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
@@ -523,15 +523,15 @@ final class MenuBarBubble {
 
             var body: some View {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(header).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                    Text(header).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
                     TextEditor(text: $draft.text)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .scrollContentBackground(.hidden)
                         .frame(height: 190)
                         .padding(4)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(GameKit.gold.opacity(0.6)))
-                    Text("⌘S 저장 · Esc 취소").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.6))
+                    Text("⌘S 저장 · Esc 취소").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 }
             }
         }
@@ -539,7 +539,7 @@ final class MenuBarBubble {
         private func choiceButton(_ choice: Choice) -> some View {
             let label = HStack(spacing: 5) {
                 if busy == choice.title {
-                    ProgressView().controlSize(.mini)
+                    Spinner(size: 11, tint: .white)
                 } else {
                     Image(systemName: armed == choice.title ? "checkmark" : choice.icon)
                 }

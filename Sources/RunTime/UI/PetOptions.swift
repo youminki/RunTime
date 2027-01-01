@@ -170,7 +170,7 @@ private struct OptionsView: View {
                             Text(title).font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(on ? Color(white: 0.1) : .white.opacity(0.8))
                                 .frame(maxWidth: .infinity).frame(height: 26)
-                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(on ? GameKit.gold : Color.white.opacity(0.06)))
                                 .contentShape(Rectangle())
                         }
@@ -197,13 +197,13 @@ private struct OptionsView: View {
                 }
                 Spacer()
                 Button(action: recall) {
-                    Label("가운데로", systemImage: "scope").font(.system(size: 11.5, weight: .semibold))
+                    Label("가운데로", systemImage: "scope").font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
                 }
                 .buttonStyle(.plain)
                 .help("주 화면 바닥 가운데로 데려오기")
                 Button(action: putBack) {
-                    Label("펫 넣기", systemImage: "tray.and.arrow.down").font(.system(size: 11.5, weight: .semibold))
+                    Label("펫 넣기", systemImage: "tray.and.arrow.down").font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
                 }
                 .buttonStyle(.plain)
@@ -230,7 +230,7 @@ private struct OptionsView: View {
                 Image(systemName: item.icon).font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(on ? GameKit.gold : .white.opacity(0.7)).frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                    Text(item.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                     Text(item.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
                 }
                 Spacer(minLength: 4)
@@ -238,8 +238,8 @@ private struct OptionsView: View {
                     .foregroundStyle(on ? GameKit.gold : .white.opacity(0.25))
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(on ? 0.1 : 0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(on ? GameKit.gold.opacity(0.7) : Color.white.opacity(0.06)))
             .contentShape(Rectangle())
         }

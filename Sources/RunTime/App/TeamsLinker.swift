@@ -79,7 +79,7 @@ final class TeamsLinker: ObservableObject {
             show("\(target.name) 웹훅을 저장했지만 회사 계정 인증 주소라 지금은 채팅을 열어 붙여 넣는 길로 보냅니다.", failed: true)
             return nil
         }
-        show("\(target.name) 웹훅을 저장했습니다. 시험 글을 보내는 중…", failed: false)
+        show("\(target.name) 웹훅을 저장했습니다. 시험 글을 보내는 중", failed: false)
         WorkLogSync.shared.postTeams(Self.testReport, title: Self.testTitle, to: target, fallback: false) { [weak self] message, failed in
             self?.show(failed ? message : "\(target.name) 웹훅 연결 완료. 팀즈에 시험 카드가 왔는지 보세요.", failed: failed)
         }

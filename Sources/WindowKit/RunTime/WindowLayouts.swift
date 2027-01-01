@@ -29,7 +29,6 @@ public struct SavedWindowLayout: Codable, Identifiable, Hashable {
         var seen = Set<String>()
         return windows.map(\.appName).filter { seen.insert($0).inserted }
     }
-    public var matchesCurrentScreens: Bool { screens == WindowLayouts.screenSignature() }
 }
 
 public final class WindowLayouts {

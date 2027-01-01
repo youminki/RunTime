@@ -27,7 +27,7 @@ struct PetdexBrowser: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
                 Picker("", selection: $form.kind) {
                     ForEach(PetdexStore.Kind.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
@@ -41,7 +41,7 @@ struct PetdexBrowser: View {
                 ForEach(Self.suggestions, id: \.self) { word in
                     Button(word) { form.query = form.query == word ? "" : word }
                         .buttonStyle(.plain)
-                        .font(.system(size: 12.5, weight: form.query == word ? .bold : .medium))
+                        .font(.system(size: 12, weight: form.query == word ? .bold : .medium))
                         .foregroundStyle(form.query == word ? Color.primary : Color.secondary)
                         .padding(.horizontal, 11)
                         .frame(height: 26)
@@ -64,9 +64,18 @@ struct PetdexBrowser: View {
                 }
                 .padding(.vertical, 2)
             }
+            .overlay {
+                if store.entries.isEmpty, store.catalogState == .idle || store.catalogState == .loading {
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        ForEach(0..<24, id: \.self) { _ in SkeletonList(style: .tile, label: "펫 목록을 받는 중").frame(height: 108) }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                }
+            }
             if results.isEmpty, store.catalogState == .loaded {
                 Text("찾는 펫이 없습니다. 다른 이름으로 찾거나, 펫 탭의 '펫 만들기'로 직접 만들어 보세요")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -80,8 +89,8 @@ struct PetdexBrowser: View {
         switch store.catalogState {
         case .idle, .loading:
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("목록을 받는 중…")
+                Spinner(size: 12, tint: .secondary)
+                Text("목록을 받는 중")
             }
             .font(.system(size: 12)).foregroundStyle(.secondary)
         case .failed(let reason):
@@ -92,7 +101,8 @@ struct PetdexBrowser: View {
             .font(.system(size: 12))
         case .loaded:
             HStack(spacing: 6) {
-                Text(form.message ?? "\(count.formatted())개 / 전체 \(store.entries.count.formatted())개")
+                Text(form.message ?? (count == store.entries.count ? "전체 \(count.formatted())개"
+                     : "\(count.formatted())개 / 전체 \(store.entries.count.formatted())개"))
                     .foregroundStyle(form.isError ? .orange : .secondary)
                     .lineLimit(1)
                 Button { store.loadCatalog(force: true) } label: { Image(systemName: "arrow.clockwise") }
@@ -112,8 +122,10 @@ struct PetdexBrowser: View {
                 AsyncImage(url: entry.thumbnailURL) { phase in
                     if let image = phase.image {
                         image.resizable().interpolation(.none).scaledToFit()
+                    } else if phase.error != nil {
+                        Image(systemName: "photo").font(.system(size: 18)).foregroundStyle(.tertiary)
                     } else {
-                        Color.primary.opacity(0.04)
+                        SkeletonList(style: .tile, label: "그림을 받는 중")
                     }
                 }
                 // Petdex 썸네일은 양 끝 1px에 어두운 선이 있어 가장자리를 잘라 낸다
@@ -121,9 +133,9 @@ struct PetdexBrowser: View {
                 .frame(width: 76, height: 76)
                 .clipped()
                 if store.installing.contains(entry.slug) {
-                    ProgressView().controlSize(.small)
+                    Spinner(tint: .secondary)
                 } else if installed {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(WL.accent)
                 }
             }
             Text(store.koreanNames[entry.slug] ?? entry.displayName)
@@ -136,13 +148,13 @@ struct PetdexBrowser: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(Color.primary.opacity(selected ? 0.08 : 0.025)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(selected ? Color.accentColor.opacity(0.9) : Color.primary.opacity(0.06), lineWidth: 1))
+            .strokeBorder(selected ? WL.accent.opacity(0.9) : Color.primary.opacity(0.06), lineWidth: 1))
         .contentShape(Rectangle())
     }
 
     private func install(_ entry: PetdexStore.Entry) {
         form.pending = entry.slug
-        form.show("\(store.koreanNames[entry.slug] ?? entry.displayName) 받는 중…", error: false)
+        form.show("\(store.koreanNames[entry.slug] ?? entry.displayName) 받는 중", error: false)
         store.install(entry) { [settings, form] result in
             switch result {
             case .success(let pet):

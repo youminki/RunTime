@@ -83,20 +83,6 @@ struct GameButtonStyle: ButtonStyle {
     }
 }
 
-extension View {
-    /// 보통 단추와 같은 모습. 메뉴처럼 단추 꼴을 시스템이 정하는 곳의 이름표에 쓴다.
-    func gameChip(height: CGFloat = 22) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Theme.primary)
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(shape.fill(Color(white: 0.3)))
-            .background(shape.fill(Color(white: 0.16)).offset(y: 2))
-            .contentShape(shape)
-    }
-}
-
 /// 물건 칸 틀. 고른 칸은 그 색으로 옅게 칠한다.
 struct SlotFrame: ViewModifier {
     var highlight: Color?
@@ -176,7 +162,7 @@ struct SideItem<Trailing: View>: View {
                     .frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(selected ? 0.1 : 0.05)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 14.5, weight: .bold)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
+                    Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
                     Text(detail).font(.system(size: 13)).foregroundStyle(Theme.tertiary).lineLimit(1)
                 }
                 Spacer(minLength: 4)

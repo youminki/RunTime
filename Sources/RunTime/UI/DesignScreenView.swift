@@ -23,7 +23,7 @@ struct DesignScreenRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(screen.title.isEmpty ? screen.screenID : screen.title)
-                            .font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                            .font(.system(size: 13, weight: .medium)).lineLimit(1)
                         Spacer(minLength: 4)
                         if changes > 0 {
                             Text("반영할 변경 \(changes)").font(WL.label).foregroundStyle(WL.accent).fixedSize()
@@ -73,7 +73,7 @@ struct CopyableID: View {
             Text(text).font(WL.number).foregroundStyle(WL.muted).lineLimit(1).fixedSize()
                 .padding(.horizontal, 4).padding(.vertical, 2)
                 .overlay(alignment: .trailing) {
-                    Image(systemName: "doc.on.doc").font(.system(size: 10.5)).foregroundStyle(WL.muted)
+                    Image(systemName: "doc.on.doc").font(.system(size: 11)).foregroundStyle(WL.muted)
                         .offset(x: 14)
                         .opacity(hover.key == "id" ? 1 : 0)
                 }
@@ -98,7 +98,7 @@ struct MoreMenu<Content: View>: View {
 
     var body: some View {
         Menu { content } label: {
-            Image(systemName: "ellipsis").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(WL.text)
+            Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(WL.text)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -277,7 +277,7 @@ struct DesignScreenDetail: View {
                     Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: WL.inner, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: WL.inner, style: .continuous).strokeBorder(WL.border, lineWidth: 1))
-                        .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .top)
+                        .fittedHeight(maxHeight, of: image.size)
                         .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
                         .tip("두 번 누르면 크게 엽니다")
                 } else {
@@ -292,10 +292,7 @@ struct DesignScreenDetail: View {
                             }
                             .padding(10)
                         } else {
-                            VStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text("피그마에서 그리는 중…").font(WL.caption).foregroundStyle(WL.muted)
-                            }
+                            LoadingNote("피그마에서 그리는 중")
                         }
                     }
                     .frame(maxWidth: .infinity).frame(height: 220)

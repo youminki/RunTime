@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 if ProcessInfo.processInfo.environment["RUNTIME_SHEET_CHECK"] != nil { MainActor.assumeIsolated { RedmineFlowCheck.sheets() } }
                 if let folder = ProcessInfo.processInfo.environment["RUNTIME_MENU_CHECK"], let self {
                     MainActor.assumeIsolated {
-                        MenuCheck.run(window: { [weak self] in self?.mainWindow }, navigator: self.navigator, page: self.workLogPage, folder: folder)
+                        MenuCheck.run(window: { [weak self] in self?.mainWindow }, reopen: { [weak self] in self?.showMain(.design) }, navigator: self.navigator, page: self.workLogPage, folder: folder)
                     }
                 }
             }
@@ -595,7 +595,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         sub.delegate = filler
         portsMenuFiller = filler
         // 비어 있으면 macOS가 하위 메뉴 화살표를 그리지 않아 자리만 잡아 둔다
-        sub.addItem(withTitle: "읽는 중…", action: nil, keyEquivalent: "").isEnabled = false
+        sub.addItem(withTitle: "읽는 중", action: nil, keyEquivalent: "").isEnabled = false
         parent.submenu = sub
         menu.addItem(parent)
     }
@@ -919,6 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 앱 창을 열고 그 화면으로 간다. 이미 떠 있으면 지금 화면을 뒤로 가기 기록에 남기고 옮긴다.
     private func showMain(_ page: MainPage) {
         closePopover()
+        MainActor.assumeIsolated { DesignSync.shared.windowOpened() }
         // 일감 창이 떠 있으면 다른 화면으로 옮겨도 가려 보이지 않는다
         if page != .redmine { RedmineStore.shared.selected = nil }
         let created = mainWindow == nil
@@ -972,6 +973,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .sink { [weak self] _ in
                 self?.mainWindow = nil
                 self?.mainToolbar = nil
+                MainActor.assumeIsolated { DesignSync.shared.windowClosed() }
             }
             .store(in: &cancellables)
         mainWindow = window

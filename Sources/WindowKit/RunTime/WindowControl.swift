@@ -338,18 +338,6 @@ public final class WindowControl {
         return WindowKeyTable(slots: slots, keys: keys, failed: failedSlots)
     }
 
-    /// 이 조합을 함께 쓰는 다른 명령 (명령끼리는 누를 때마다 차례로 돈다).
-    public func sharing(_ key: WindowKey, except slot: WindowShortcutSlot) -> [WindowShortcutSlot] {
-        guard slot.isCommand else { return [] }
-        return WindowCommand.all.map(WindowShortcutSlot.init).filter { $0 != slot && self.key(for: $0) == key }
-    }
-
-    /// 이 조합과 겹쳐 둘 중 하나만 동작하는 RunTime 안의 다른 자리 (명령 찾기·할 일 모드·배치 단축키, 또는 명령과 그것들).
-    public func clashing(_ key: WindowKey, except slot: WindowShortcutSlot, among others: [WindowShortcutSlot]) -> [WindowShortcutSlot] {
-        let all = WindowCommand.all.map(WindowShortcutSlot.init) + others
-        return all.filter { $0 != slot && ($0.isCommand != slot.isCommand || !slot.isCommand) && self.key(for: $0) == key }
-    }
-
     /// 이 묶음을 고르면 쓰게 될 명령 단축키 (점검용). 사용자가 직접 정한 것은 그대로, 나머지는 묶음 기본값에서 예약 키를 뺀 것.
     public func effectiveKeys(preset: WindowKeyPreset) -> [(title: String, key: WindowKey)] {
         let reserved = Set(reservedKeys())

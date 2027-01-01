@@ -312,7 +312,7 @@ enum WorkLogFormat {
         let parts = path.components(separatedBy: " > ")
         let head = parts.dropLast().map { Text($0 + "  ›  ").foregroundColor(WL.muted) }
         let last = Text(parts.last ?? path).fontWeight(.semibold).foregroundColor(WL.text)
-        return (head.reduce(Text(""), +) + last).font(.system(size: 13.5))
+        return (head.reduce(Text(""), +) + last).font(.system(size: 13))
     }
 
     /// 줄 제목: 끝 이름을 먼저 쓰고 남은 경로는 뒤에 옅게 둬, 좁아도 이름이 잘리지 않게 한다.
@@ -320,7 +320,7 @@ enum WorkLogFormat {
         let crumb = breadcrumb(title)
         guard let path = crumb.path else { return Text(title).foregroundColor(WL.text) }
         return Text(crumb.leaf).foregroundColor(WL.text)
-            + Text("   " + path.replacingOccurrences(of: " > ", with: " › ")).font(.system(size: 12.5)).foregroundColor(WL.quiet)
+            + Text("   " + path.replacingOccurrences(of: " > ", with: " › ")).font(.system(size: 12)).foregroundColor(WL.quiet)
     }
 
     /// `화면 > 기능 > 할 일`을 앞 경로와 마지막 이름으로 나눈다. 읽기 전용 줄에서 이름만 크게 보이고 경로는 아래 작은 글로 둔다.

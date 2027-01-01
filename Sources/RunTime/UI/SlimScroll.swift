@@ -21,17 +21,19 @@ struct SlimScrollView<Content: View>: View {
             GeometryReader { outer in
                 ScrollView(.vertical) {
                     content
-                        .padding(.trailing, fit.contentHeight <= outer.size.height ? SlimScroller.width : 0)
+                        .padding(.trailing, fit.contentHeight <= outer.size.height ? SlimScroller.width : fit.covered)
                         .background(GeometryReader { inner in
                             Color.clear.preference(key: ContentHeightKey.self, value: inner.size.height)
                         })
-                        .background(ScrollerInstaller().frame(width: 0, height: 0))
+                        .background(ScrollerInstaller(fit: fit).frame(width: 0, height: 0))
                 }
                 .onPreferenceChange(ContentHeightKey.self) { fit.contentHeight = $0 }
             }
         } else {
             ScrollView(.vertical) {
-                content.background(ScrollerInstaller().frame(width: 0, height: 0))
+                content
+                    .padding(.trailing, fit.covered)
+                    .background(ScrollerInstaller(fit: fit).frame(width: 0, height: 0))
             }
         }
     }
@@ -40,6 +42,8 @@ struct SlimScrollView<Content: View>: View {
 /// 스크롤 칸 내용의 높이. `@State`를 못 쓰는 이유는 HoverFlag 참고.
 private final class ScrollFit: ObservableObject {
     @Published var contentHeight: CGFloat = 0
+    /// 막대에 덮인 폭. 막대는 SwiftUI가 폭을 정한 뒤에 나타나 내용이 다시 배치되지 않을 때가 있어, 그만큼 안쪽으로 물린다.
+    @Published var covered: CGFloat = 0
 }
 
 private struct ContentHeightKey: PreferenceKey {
@@ -49,11 +53,20 @@ private struct ContentHeightKey: PreferenceKey {
 
 /// 스크롤 칸 내용 안에 숨어 있다가 감싼 NSScrollView를 찾아 막대를 갈아 끼운다.
 private struct ScrollerInstaller: NSViewRepresentable {
-    func makeNSView(context: Context) -> InstallerView { InstallerView() }
+    let fit: ScrollFit
+
+    func makeNSView(context: Context) -> InstallerView {
+        let view = InstallerView()
+        view.fit = fit
+        return view
+    }
     func updateNSView(_ view: InstallerView, context: Context) { view.install() }
 
     final class InstallerView: NSView {
+        weak var fit: ScrollFit?
         private var observer: NSObjectProtocol?
+        private var frameObservers: [NSObjectProtocol] = []
+        private weak var watched: NSView?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -69,11 +82,33 @@ private struct ScrollerInstaller: NSViewRepresentable {
 
         deinit {
             if let observer { NotificationCenter.default.removeObserver(observer) }
+            frameObservers.forEach(NotificationCenter.default.removeObserver)
         }
 
         func install() {
             guard let scroll = enclosingScrollView else { return }
             SlimScroller.install(on: scroll)
+            watch(scroll)
+        }
+
+        private func watch(_ scroll: NSScrollView) {
+            guard let document = scroll.documentView, watched !== document else { return }
+            watched = document
+            frameObservers.forEach(NotificationCenter.default.removeObserver)
+            frameObservers = [document, scroll.contentView].map { view in
+                view.postsFrameChangedNotifications = true
+                return NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak self] _ in
+                    DispatchQueue.main.async { self?.measure() }
+                }
+            }
+            DispatchQueue.main.async { [weak self] in self?.measure() }
+        }
+
+        private func measure() {
+            guard let fit, let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+            // 막대 폭보다 크게 벌어진 것은 창 크기를 바꾸는 중의 값이라 막대 폭까지만 물린다
+            let covered = min(max(document.frame.width - scroll.contentView.bounds.width, 0), SlimScroller.width)
+            if abs(fit.covered - covered) > 0.5 { fit.covered = covered }
         }
     }
 }

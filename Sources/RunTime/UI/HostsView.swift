@@ -117,10 +117,9 @@ struct HostsView: View {
                 attention
                 probeSummary
             }
-            .frame(maxWidth: 1040, alignment: .leading)
-            .padding(.horizontal, 32)
-            .padding(.top, 24)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, WL.gutter)
+            .padding(.top, 20)
             Divider().overlay(WL.border)
             HStack(spacing: 0) {
                 sidebar(keys: keys, current: current)
@@ -403,8 +402,8 @@ struct HostsView: View {
             SlimScrollView {
                 VStack(spacing: 2) {
                     sidebarRow(selected: current == nil && !finding, action: { page.selected = nil }) {
-                        Image(systemName: "tray.full").font(.system(size: 12.5)).foregroundStyle(WL.muted).frame(width: 30)
-                        Text("전체").font(.system(size: 13.5, weight: .medium))
+                        Image(systemName: "tray.full").font(.system(size: 12)).foregroundStyle(WL.muted).frame(width: 30)
+                        Text("전체").font(.system(size: 13, weight: .medium))
                         Spacer(minLength: 4)
                         Text("\(all.filter(\.enabled).count)/\(all.count)").font(WL.caption).foregroundStyle(WL.quiet).monospacedDigit()
                     }
@@ -420,10 +419,10 @@ struct HostsView: View {
                                 .tip(on > 0 ? "이 묶음을 모두 끕니다" : "이 묶음을 모두 켭니다")
                                 .accessibilityLabel("\(section.title ?? "묶음 없음") 모두 \(on > 0 ? "끄기" : "켜기")")
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(section.title ?? "묶음 없음").font(.system(size: 13.5, weight: .medium))
+                                Text(section.title ?? "묶음 없음").font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(on > 0 ? WL.text : WL.muted).lineLimit(1)
                                 if let address = serverSummary(section) {
-                                    Text(address).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(WL.quiet).lineLimit(1)
+                                    Text(address).font(.system(size: 12, design: .monospaced)).foregroundStyle(WL.quiet).lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 4)
@@ -499,7 +498,7 @@ struct HostsView: View {
         HStack(spacing: 6) { content() }
             .padding(.horizontal, 8)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? WL.selected : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WL.selected : Color.clear))
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
     }
@@ -698,7 +697,7 @@ struct HostsView: View {
             HStack(spacing: 10) {
                 Image(systemName: "pencil.circle.fill").foregroundStyle(WL.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("저장하지 않은 변경 \(count)줄").font(.system(size: 12.5, weight: .medium)).monospacedDigit()
+                    Text("저장하지 않은 변경 \(count)줄").font(.system(size: 12, weight: .medium)).monospacedDigit()
                     // macOS는 앱 이름 대신 ‘스크립트에 관리자 권한을 허용할지’ 묻는다. 놀라지 않게 미리 알린다
                     Text(store.needsPassword ? "저장하면 macOS가 관리자 암호를 묻습니다" : HostsStore.url.path == "/etc/hosts" ? "암호 없이 바로 저장합니다" : "시험용 파일에 씁니다")
                         .font(WL.caption).foregroundStyle(WL.muted)
@@ -707,7 +706,7 @@ struct HostsView: View {
                 Button("되돌리기") { confirmDiscard("저장하지 않은 변경 \(count)줄을 버릴까요?") }.buttonStyle(TextLinkButtonStyle())
                 Button("바뀐 줄 보기") { page.sheet = .preview(title: "저장", text: store.draft.text, base: store.saved.text) }
                     .buttonStyle(NotionButtonStyle())
-                Button(store.saving ? "저장하는 중…" : "저장") { save() }
+                Button(store.saving ? "저장하는 중" : "저장") { save() }
                     .buttonStyle(NotionButtonStyle(kind: .primary))
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(store.saving)
@@ -716,7 +715,7 @@ struct HostsView: View {
             .frame(height: 52)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(WL.border, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+            .floatingShadow()
             .frame(maxWidth: 760)
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
@@ -866,7 +865,7 @@ private struct HostsRawSheet: View {
 
     private static let ink = Color(red: 0.86, green: 0.87, blue: 0.84)
     private static let dim = Color(red: 0.47, green: 0.49, blue: 0.47)
-    private static let font = Font.system(size: 12.5, design: .monospaced)
+    private static let font = Font.system(size: 12, design: .monospaced)
 
     private var lines: [String] {
         var lines = store.saved.text.components(separatedBy: "\n")
@@ -1046,7 +1045,7 @@ private struct LabeledField: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(WL.label).foregroundStyle(WL.muted)
             TextField(placeholder, text: $text).textFieldStyle(.roundedBorder)
-                .font(monospaced ? .system(size: 12.5, design: .monospaced) : WL.meta)
+                .font(monospaced ? .system(size: 12, design: .monospaced) : WL.meta)
         }
     }
 }
@@ -1150,12 +1149,12 @@ private struct HostsAddSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $form.text)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .focused($typing)
                 if form.text.isEmpty {
                     Text("10.0.1.20  api.dev.example.com\nshop.local.test\nhttp://admin.local.test:5173")
-                        .font(.system(size: 12.5, design: .monospaced)).foregroundStyle(WL.faint)
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(WL.faint)
                         .padding(.leading, 5)
                         .allowsHitTesting(false)
                 }
@@ -1183,7 +1182,7 @@ private struct HostsAddSheet: View {
                             statusIcon(entry.status).frame(width: 16)
                             Text(entry.ip).font(.system(size: 12, design: .monospaced)).foregroundStyle(WL.muted)
                                 .frame(width: 112, alignment: .leading)
-                            Text(entry.name).font(.system(size: 12.5, weight: .medium))
+                            Text(entry.name).font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(entry.status == .exists ? WL.faint : WL.text)
                                 .lineLimit(1).truncationMode(.middle)
                             if !entry.enabled { Text("꺼진 채로").font(WL.caption).foregroundStyle(WL.quiet) }
@@ -1399,7 +1398,7 @@ private struct HostsPreviewSheet: View {
                 Tally(title: "삭제", value: removed, tint: WL.waiting)
                 Text("저장 직전 판은 하나 남겨 둡니다").foregroundStyle(WL.quiet)
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: 12))
             if title == "백업" && store.dirty {
                 Text("저장하지 않은 변경은 이 판으로 덮여 사라집니다").font(WL.meta).foregroundStyle(WL.waiting)
             }
@@ -1428,7 +1427,7 @@ private struct HostsPreviewSheet: View {
                 Spacer()
                 Button("취소") { page.sheet = nil }.buttonStyle(NotionButtonStyle()).keyboardShortcut(.cancelAction)
                     .disabled(store.saving)
-                Button(store.saving ? "저장하는 중…" : "저장") { save() }
+                Button(store.saving ? "저장하는 중" : "저장") { save() }
                     .buttonStyle(NotionButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
                     .disabled(store.saving || added + removed == 0)
@@ -1526,10 +1525,10 @@ private struct HostsSwitchSheet: View {
             ForEach(addresses, id: \.self) { old in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 10) {
-                        Text(old).font(.system(size: 12.5, design: .monospaced)).frame(width: 130, alignment: .leading)
-                        Image(systemName: "arrow.right").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(WL.quiet)
+                        Text(old).font(.system(size: 12, design: .monospaced)).frame(width: 130, alignment: .leading)
+                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.quiet)
                         TextField("새 주소", text: Binding(get: { form.targets[old] ?? "" }, set: { form.targets[old] = $0 }))
-                            .textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .monospaced))
+                            .textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced))
                         Text("\(section.items.filter { $0.ip == old }.count)개").font(WL.number).foregroundStyle(WL.quiet)
                     }
                     let picks = recent.filter { $0 != old }

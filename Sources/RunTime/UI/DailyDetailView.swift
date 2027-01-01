@@ -12,7 +12,7 @@ struct DailyDetailView: View {
         if totals.isEmpty {
             Text("아직 기록이 없습니다.").font(.system(size: 12)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 120)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.groupedRow))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
         } else {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 16) {
@@ -24,7 +24,7 @@ struct DailyDetailView: View {
                     models(totals)
                     projects(totals)
                 }
-                .frame(width: 360)
+                .frame(width: 400)
             }
         }
     }
@@ -41,32 +41,31 @@ struct DailyDetailView: View {
         let usual = past.isEmpty ? nil : past.map(\.costUSD).reduce(0, +) / Double(past.count)
         let today = totals.first { isToday($0.dayStart) }?.costUSD ?? 0
         let input = tokens - output
-        return HStack(spacing: 12) {
-            kpi("8일 비용", value: Format.usd(cost), unit: nil,
+        return HStack(alignment: .top, spacing: 0) {
+            kpi("8일 비용", value: Format.usd(cost),
                 note: "쓴 날 \(totals.count)일 · 하루 약 \(Format.usd(cost / Double(totals.count)))")
                 .tip("API 단가로 환산한 참고값입니다. 토큰 합계는 \(Format.tokens(tokens))이며 대부분 캐시 읽기라 비용으로 봐야 작업량이 보입니다")
-            kpi("평소 대비", value: usual.map { versus(today, usual: $0) } ?? "-", unit: nil,
+            Hairline(axis: .vertical).padding(.vertical, 14)
+            kpi("평소 대비", value: usual.map { versus(today, usual: $0) } ?? "-",
                 note: usual.map { "오늘 \(Format.usd(today)) · 평소 \(Format.usd($0))" } ?? "비교할 지난 기록 없음")
                 .tip("오늘 쓴 비용을 오늘을 뺀 쓴 날의 하루 평균과 견준 값입니다")
-            kpi("캐시 적중", value: input > 0 ? "\(Int((Double(cacheRead) / Double(input) * 100).rounded()))%" : "-", unit: nil,
+            Hairline(axis: .vertical).padding(.vertical, 14)
+            kpi("캐시 적중", value: input > 0 ? "\(Int((Double(cacheRead) / Double(input) * 100).rounded()))%" : "-",
                 note: "출력 \(Format.tokens(output)) 토큰")
                 .tip("입력 쪽 토큰 중 캐시에서 읽은 비율입니다. 낮아지면 대화를 새로 열거나 맥락이 자주 바뀌어 같은 내용을 다시 내는 중입니다")
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
     }
 
-    private func kpi(_ title: String, value: String, unit: String?, note: String) -> some View {
+    private func kpi(_ title: String, value: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                if let unit { Text(unit).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
-            }
+            Text(value).font(.system(size: 20, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
             Text(note).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.groupedRow))
     }
 
     /// 오늘을 지난 날들의 하루 평균과 견준 증감률.
@@ -125,6 +124,7 @@ struct DailyDetailView: View {
             .frame(height: 22)
             GeometryReader { geo in
                 let height = geo.size.height
+                let left = Self.axisWidth
                 ZStack(alignment: .bottomLeading) {
                     HStack(alignment: .bottom, spacing: 8) {
                         ForEach(Array(days.enumerated()), id: \.element.dayStart) { index, day in
@@ -147,24 +147,27 @@ struct DailyDetailView: View {
                             .onHover { hover.update(index, $0) }
                         }
                     }
+                    .padding(.leading, left)
                     // 눈금선: 맨 위(최고)와 절반
                     ForEach([1.0, 0.5], id: \.self) { fraction in
                         let gy = height * (1 - CGFloat(fraction))
                         Path { path in
-                            path.move(to: CGPoint(x: 0, y: gy))
+                            path.move(to: CGPoint(x: left, y: gy))
                             path.addLine(to: CGPoint(x: geo.size.width, y: gy))
                         }
                         .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                         Text(label(Double(peak) * fraction))
-                            .font(.system(size: 10.5).monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                            .position(x: 22, y: fraction == 1 ? gy + 8 : gy - 8)
+                            .font(.system(size: 11).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(width: left - 8, alignment: .trailing)
+                            .position(x: (left - 8) / 2, y: gy)
                     }
                     .allowsHitTesting(false)
                     // 평균선
                     let y = height * (1 - average / peak)
                     Path { path in
-                        path.move(to: CGPoint(x: 0, y: y))
+                        path.move(to: CGPoint(x: left, y: y))
                         path.addLine(to: CGPoint(x: geo.size.width, y: y))
                     }
                     // 막대의 모델 색(Haiku 초록 등)과 헷갈리지 않게 무채색으로 긋는다
@@ -183,11 +186,12 @@ struct DailyDetailView: View {
             HStack(spacing: 8) {
                 ForEach(days, id: \.dayStart) { day in
                     Text(weekday(day.dayStart))
-                        .font(.system(size: 11.5, weight: isToday(day.dayStart) ? .bold : .regular))
+                        .font(.system(size: 12, weight: isToday(day.dayStart) ? .bold : .regular))
                         .foregroundStyle(isToday(day.dayStart) ? .primary : day.total == nil ? .tertiary : .secondary)
                         .frame(maxWidth: .infinity)
                 }
             }
+            .padding(.leading, Self.axisWidth)
             if byCost {
                 Text("비용은 API 단가로 환산한 참고값입니다.").font(.system(size: 12)).foregroundStyle(.secondary)
             } else {
@@ -195,8 +199,11 @@ struct DailyDetailView: View {
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.groupedRow))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
     }
+
+    /// 왼쪽 눈금 숫자 칸. 막대와 요일도 이만큼 들여 쓴다.
+    private static let axisWidth: CGFloat = 52
 
     /// 모델 계열별로 아래부터 쌓는다.
     private func stackedBar(_ day: UsageStore.DailyTotal, height: CGFloat) -> some View {
@@ -286,8 +293,7 @@ struct DailyDetailView: View {
 
     /// 이름, 비중 막대, %, 토큰, 비용(있으면)을 한 줄에 둔다. 열 너비를 고정해 줄마다 같은 자리에 오게 한다.
     private func shareRow(_ name: String, tokens: Int, cost: Double?, share: Double, color: Color) -> some View {
-        // 긴 폴더 이름은 두 줄로 꺾이지 않게 줄이고, 마우스를 올리면 전체 이름을 보여 준다
-        GroupedRow(name.count > 12 ? name.prefix(11) + "…" : name) {
+        GroupedRow(name) {
             HStack(spacing: 8) {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.08)).frame(width: 44, height: 5)
@@ -310,6 +316,8 @@ struct DailyDetailView: View {
             .lineLimit(1)
             .fixedSize()
         }
+        .lineLimit(1)
+        .truncationMode(.middle)
         .tip(name)
     }
 
@@ -384,7 +392,7 @@ struct DailyDetailView: View {
         switch family {
         case "Fable": return Palette.orange
         // 쌓인 막대에서 바로 갈라 보이게 색상환에서 떨어진 색을 쓴다
-        case "Opus": return Palette.indigo
+        case "Opus": return Palette.blue
         case "Sonnet": return Palette.teal
         case "Haiku": return Palette.green
         default: return Palette.gray

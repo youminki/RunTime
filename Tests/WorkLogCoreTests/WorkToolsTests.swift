@@ -25,19 +25,6 @@ import Testing
         #expect(text.hasSuffix("[차주 계획]\n1. A\n- 이어서 (60%)"))
     }
 
-    @Test func estimatesHoursFromClaudeCodeFolders() {
-        let entries = [
-            WorkEntry(day: "2026-10-20", project: "velox", title: "a", issue: 1, source: "mr:velox/velox-web-portal!14"),
-            WorkEntry(day: "2026-10-20", project: "velox", title: "b", issue: 2, source: "branch:velox/velox-web-portal:feat/b"),
-            WorkEntry(day: "2026-10-20", project: "cdh", title: "c", issue: 3, source: "mr:cdh/cdh-web-admin!109"),
-            WorkEntry(day: "2026-10-20", project: "cdh", title: "회의"),
-        ]
-        let hours = WorkTime.suggest(entries, minutesByFolder: ["velox-web-portal": 190, "cdh-web-admin": 10])
-        #expect(hours == [1: 1.5, 2: 1.5, 3: 0.25])
-        #expect(WorkTime.label(1.5) == "1.5h")
-        #expect(WorkTime.label(2) == "2h")
-    }
-
     @Test func redmineUpdateCarriesUnloggedHoursOnly() {
         let entries = [
             WorkEntry(day: "2026-10-20", project: "A", title: "a", issue: 5, hours: 1.5),
@@ -57,16 +44,6 @@ import Testing
         let pending = WorkReport.redmineUpdates([monday])[0]
         #expect(!pending.needsNote)
         #expect(pending.hours == 1)
-    }
-
-    @Test func estimateSubtractsHoursAlreadyLogged() {
-        let entries = [
-            WorkEntry(day: "2026-10-20", project: "v", title: "오전", issue: 1, source: "mr:v/repo!1", hours: 2, timeLogged: true),
-            WorkEntry(day: "2026-10-20", project: "v", title: "오후", issue: 1, source: "branch:v/repo:x"),
-        ]
-        #expect(WorkTime.remaining(entries, minutesByFolder: ["repo": 240]) == [1: 2])
-        #expect(WorkTime.remaining(entries, minutesByFolder: ["repo": 120]).isEmpty)
-        #expect(WorkTime.suggest(entries, minutesByFolder: ["repo-feature": 60]) == [1: 1])   // worktree 폴더
     }
 
     @Test func buildsTimeEntryAndTeamsCard() throws {
@@ -95,8 +72,6 @@ import Testing
         #expect(TeamsWebhook.needsAnyone(company))
         #expect(!TeamsWebhook.needsAnyone(anyone))
         #expect(TeamsWebhook.workflowID(company) == TeamsWebhook.workflowID(anyone))
-        #expect(TeamsWebhook.flowsURL(company)?.absoluteString
-                == "https://make.powerautomate.com/environments/Default-9cc8af3e-c399-451c-923a-3b56304249a6/flows")
     }
 }
 

@@ -127,7 +127,9 @@ struct PortsView: View {
                 Text("\(list.count)").font(WL.caption).foregroundStyle(WL.quiet).monospacedDigit()
             }
             .padding(.bottom, 6)
-            if list.isEmpty {
+            if !store.loaded {
+                SkeletonList(rowHeight: 44, inset: 0, label: "포트를 읽는 중").frame(height: 176)
+            } else if list.isEmpty {
                 Callout {
                     Text(devEmptyMessage).font(WL.meta).foregroundStyle(WL.muted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,7 +142,6 @@ struct PortsView: View {
     }
 
     private var devEmptyMessage: String {
-        if !store.loaded { return "포트를 읽는 중입니다." }
         if !query.isEmpty { return "‘\(page.search)’에 맞는 개발 서버가 없습니다." }
         return "실행 중인 개발 서버가 없습니다. 터미널에서 npm run dev 같은 명령으로 서버를 켜면 여기에 바로 나타납니다."
     }
@@ -250,7 +251,7 @@ private struct PortRow: View {
     @ViewBuilder private var actions: some View {
         if let state = store.busy[server.id] {
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
+                Spinner(size: 12, label: state)
                 Text(state).font(WL.caption).foregroundStyle(WL.muted)
             }
             .frame(width: 100, alignment: .trailing)
@@ -451,9 +452,9 @@ private struct PortIcon: View {
             if case .app(_, let bundle) = kind {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: bundle)).resizable().interpolation(.high)
             } else {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(tint.opacity(0.13))
-                    .overlay(Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(WL.hover)
+                    .overlay(Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(WL.muted))
             }
         }
         .frame(width: 30, height: 30)
@@ -469,15 +470,6 @@ private struct PortIcon: View {
         case .app, .other: return "app"
         }
     }
-
-    private var tint: Color {
-        switch kind {
-        case .devServer: return WL.accent
-        case .database: return WL.done
-        case .docker: return WL.accent
-        default: return WL.quiet
-        }
-    }
 }
 
 private struct PortChipLabel: ViewModifier {
@@ -486,11 +478,11 @@ private struct PortChipLabel: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+            .font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(link ? WL.accent : WL.muted)
             .padding(.horizontal, 7)
             .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(link ? WL.accent.opacity(pressed ? 0.2 : 0.1) : WL.hover))
     }
 }

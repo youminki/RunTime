@@ -206,7 +206,6 @@ private let company = [
         #expect(body?["issue"]?["status_id"] as? Int == 1)
         #expect(body?["issue"]?["start_date"] as? String == "")
         #expect(body?["issue"]?["notes"] == nil)
-        #expect(RedmineAPI.parseTimeEntryID(Data(#"{"time_entry":{"id":55}}"#.utf8)) == 55)
     }
 }
 

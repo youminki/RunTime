@@ -206,7 +206,7 @@ struct DesignChangeTreeView: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                     .rotationEffect(.degrees(isFolded ? 0 : 90)).foregroundStyle(WL.muted).frame(width: 12)
                 Image(systemName: node.name == DesignChangeTree.unknownGroup ? "questionmark.square.dashed" : "square.on.square.dashed")
-                    .font(.system(size: 12.5)).foregroundStyle(WL.muted)
+                    .font(.system(size: 12)).foregroundStyle(WL.muted)
                 Text(node.name).font(WL.heading).foregroundStyle(WL.text).lineLimit(1).truncationMode(.middle)
                     .tip(node.name)
                 Spacer(minLength: 6)
@@ -259,7 +259,7 @@ struct DesignChangeTreeView: View {
                     NSPasteboard.general.setString(text, forType: .string)
                     page.flash(change.op == .removed ? "지운 문구를 복사했습니다" : "바뀐 문구를 복사했습니다")
                 } label: {
-                    Image(systemName: "doc.on.doc").font(.system(size: 12.5)).foregroundStyle(WL.muted).frame(width: 22, height: 22)
+                    Image(systemName: "doc.on.doc").font(.system(size: 12)).foregroundStyle(WL.muted).frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
                 .tip(change.op == .removed ? "지운 문구 복사" : "마크업에 넣을 문구 복사")

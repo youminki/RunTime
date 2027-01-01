@@ -156,76 +156,9 @@ final class Sketch {
         ellipse(c, r, r, role, far: far, own: own)
     }
 
-    /// 둥근 끝 막대 (다리·팔·목).
-    func capsule(_ points: [CGPoint], width: CGFloat, _ role: Role = .body, far: Bool = false, own: Bool = false) {
-        guard let first = points.first else { return }
-        let path = CGMutablePath()
-        path.move(to: first)
-        points.dropFirst().forEach { path.addLine(to: $0) }
-        add(Part(path: path, fill: false, stroke: width, role: role, far: far, ownOutline: own))
-    }
-
-    /// 다각형. `round`만큼 모서리를 둥글린다.
-    func polygon(_ points: [CGPoint], round: CGFloat = 0.3, _ role: Role = .body, far: Bool = false,
-                 own: Bool = false, layer: Part.Layer = .base) {
-        let path = CGMutablePath()
-        path.addLines(between: points)
-        path.closeSubpath()
-        add(Part(path: path, fill: true, stroke: round * 2, role: role, far: far, layer: layer, ownOutline: own))
-    }
-
     func shape(_ path: CGPath, round: CGFloat = 0, _ role: Role = .body, far: Bool = false,
                own: Bool = false, layer: Part.Layer = .base) {
         add(Part(path: path, fill: true, stroke: round * 2, role: role, far: far, layer: layer, ownOutline: own))
-    }
-
-    /// 굵기가 줄어드는 곡선 (꼬리·갈기·촉수).
-    func tapered(_ points: [CGPoint], from w0: CGFloat, to w1: CGFloat, _ role: Role = .body, far: Bool = false,
-                 layer: Part.Layer = .base) {
-        guard points.count >= 2 else { return }
-        var left: [CGPoint] = []
-        var right: [CGPoint] = []
-        for (i, p) in points.enumerated() {
-            let prev = points[max(i - 1, 0)]
-            let next = points[min(i + 1, points.count - 1)]
-            let d = (next - prev).normalized
-            let n = CGPoint(x: -d.y, y: d.x)
-            let w = lerp(w0, w1, CGFloat(i) / CGFloat(points.count - 1)) / 2
-            left.append(p + n * w)
-            right.append(p - n * w)
-        }
-        let path = CGMutablePath()
-        path.addLines(between: left + right.reversed())
-        path.closeSubpath()
-        // 끝을 둥글게: 굵은 쪽 끝에 원을 덧댄다
-        add(Part(path: path, fill: true, stroke: 0.25, role: role, far: far, layer: layer))
-        if layer == .base {
-            circle(points[0], w0 / 2, role, far: far)
-        }
-    }
-
-    /// 2관절 다리. 엉덩이에서 발까지, 무릎은 `kneeForward` 방향으로 굽힌다. 무릎 위치를 돌려준다.
-    @discardableResult
-    func limb(hip: CGPoint, foot: CGPoint, length: CGFloat, width: CGFloat, kneeForward: Bool,
-              _ role: Role = .body, far: Bool = false, own: Bool = false, taper: CGFloat = 0.85) -> CGPoint {
-        let knee = Self.knee(hip: hip, foot: foot, length: length, forward: kneeForward)
-        let path = CGMutablePath()
-        path.move(to: hip)
-        path.addLine(to: knee)
-        path.addLine(to: foot)
-        add(Part(path: path, fill: false, stroke: width, role: role, far: far, ownOutline: own))
-        return knee
-    }
-
-    static func knee(hip: CGPoint, foot: CGPoint, length: CGFloat, forward: Bool) -> CGPoint {
-        let half = length / 2
-        let d = foot - hip
-        let dist = min(d.length, length * 0.999)
-        let mid = hip + d.normalized * (dist / 2)
-        let bend = sqrt(max(half * half - (dist / 2) * (dist / 2), 0))
-        var n = CGPoint(x: -d.normalized.y, y: d.normalized.x)   // 진행 방향 기준 왼쪽
-        if (n.x > 0) != forward { n = n * -1 }
-        return mid + n * bend
     }
 
     // MARK: 세부 (컬러에서만)
@@ -237,26 +170,6 @@ final class Sketch {
 
     func detail(_ path: CGPath, _ role: Role) {
         add(Part(path: path, fill: true, stroke: 0, role: role, layer: .detail))
-    }
-
-    func detailEllipse(_ c: CGPoint, _ rx: CGFloat, _ ry: CGFloat, rotation: CGFloat = 0, _ role: Role) {
-        var t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: rotation)
-        detail(CGPath(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2), transform: &t), role)
-    }
-
-    func detailLine(_ points: [CGPoint], width: CGFloat, _ role: Role) {
-        guard let first = points.first else { return }
-        let path = CGMutablePath()
-        path.move(to: first)
-        points.dropFirst().forEach { path.addLine(to: $0) }
-        add(Part(path: path, fill: false, stroke: width, role: role, layer: .detail))
-    }
-
-    func detailCurve(_ a: CGPoint, control: CGPoint, _ b: CGPoint, width: CGFloat, _ role: Role) {
-        let path = CGMutablePath()
-        path.move(to: a)
-        path.addQuadCurve(to: b, control: control)
-        add(Part(path: path, fill: false, stroke: width, role: role, layer: .detail))
     }
 }
 
@@ -273,20 +186,6 @@ extension CharacterRig {
 }
 
 // MARK: - 걸음 계산
-
-enum Gait {
-    /// 발 하나의 위치: 앞으로 내딛는 동안 들리고(swing) 땅을 짚는 동안 뒤로 민다(stance).
-    /// - Returns: 엉덩이 기준 x 이동과 들린 높이
-    static func foot(_ u: CGFloat, stride: CGFloat, lift: CGFloat, duty: CGFloat = 0.5) -> (dx: CGFloat, lift: CGFloat) {
-        let t = u - floor(u)
-        if t < duty {
-            let k = t / duty
-            return (stride * cos(.pi * k), 0)
-        }
-        let k = (t - duty) / (1 - duty)
-        return (-stride * cos(.pi * k), lift * sin(.pi * k))
-    }
-}
 
 // MARK: - 수학
 
@@ -330,15 +229,5 @@ extension NSColor {
 
     func tinted(by amount: CGFloat) -> NSColor {
         blended(withFraction: amount, of: .white) ?? self
-    }
-}
-
-/// 몸통 기준 좌표계: 중심과 기울기를 정해 두고 몸에 붙은 점을 구한다.
-struct BodyFrame {
-    var center: CGPoint
-    var pitch: CGFloat
-
-    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        center + CGPoint(x, y).rotated(pitch)
     }
 }

@@ -58,7 +58,7 @@ struct EntryRow: View {
                     let shown = WorkLogFormat.relative(store.entry(entry.id)?.title ?? entry.title, to: path)
                     // 글 칸 글자를 감추면 비어 있을 때의 자리표시자도 함께 사라져 여기서 대신 쓴다
                     (shown.isEmpty ? Text("내용").foregroundColor(WL.faint) : WorkLogFormat.titleText(shown)
-                        + Text(distinction.map { "   " + $0 } ?? "").font(.system(size: 12.5)).foregroundColor(WL.quiet))
+                        + Text(distinction.map { "   " + $0 } ?? "").font(.system(size: 12)).foregroundColor(WL.quiet))
                         .font(.system(size: 14))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -91,14 +91,14 @@ struct EntryRow: View {
         // 노션처럼 줄 왼쪽 바깥에 손잡이를 두어, 글 칸을 끌어 고르는 것과 줄을 옮기는 것이 섞이지 않게 한다
         .overlay(alignment: .leading) {
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WL.quiet)
                 .frame(width: 14, height: 24)
                 .contentShape(Rectangle())
                 .opacity(hover.on ? 1 : 0)
                 .offset(x: -16)
                 .draggable(entry.id.uuidString) {
-                    Text(entry.title).font(.system(size: 13.5)).padding(6).background(WL.surface)
+                    Text(entry.title).font(.system(size: 13)).padding(6).background(WL.surface)
                 }
                 .tip("끌어서 순서 바꾸기")
         }
@@ -145,7 +145,7 @@ struct SourceMark: View {
             return ("repeat", "고정 업무")
         }()
         Image(systemName: icon)
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(WL.muted)
             .tip(help)
     }
@@ -178,7 +178,7 @@ struct StatusPicker: View {
         return Button { choose(status) } label: {
             HStack(spacing: 5) {
                 StatusGlyph(status: status, size: 12)
-                Text(status.label).font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                Text(status.label).font(.system(size: 12, weight: .medium).monospacedDigit())
                     .lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 8)

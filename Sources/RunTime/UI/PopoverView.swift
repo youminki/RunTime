@@ -27,42 +27,19 @@ struct PopoverView: View {
     enum Layout { case popover, usagePage, runnersPage }
 
     /// 앱 창의 화면은 메뉴바 창보다 넓어 작은 글자를 한 단계 키운다.
-    private var labelFont: Font { layout == .popover ? Theme.label : .system(size: 12.5, weight: .medium) }
-    private var captionFont: Font { layout == .popover ? Theme.caption : .system(size: 12.5) }
+    private var labelFont: Font { layout == .popover ? Theme.label : .system(size: 12, weight: .medium) }
+    private var captionFont: Font { layout == .popover ? Theme.caption : .system(size: 12) }
 
     private var windowed: Bool { layout != .popover }
 
     @StateObject private var sparklineHover = HoverIndex()
     @StateObject private var page = PopoverPage()
+    // 고른 러너의 그림이 나중에 실리면 무대를 다시 그리게 지켜본다
     @ObservedObject private var customRunners = CustomRunnerStore.shared
     @ObservedObject private var petdex = PetdexStore.shared
     @ObservedObject private var design = DesignSync.shared
     @ObservedObject private var updater = AppUpdater.shared
     @ObservedObject private var switcher = AccountSwitcher.shared
-
-    private var customSelection: Binding<String?> {
-        Binding(get: { settings.customRunnerID },
-                set: { id in
-                    if petdex.pet(storageID: id) != nil {
-                        settings.customRunnerID = id
-                    } else if let custom = customRunners.runner(id: id) {
-                        settings.select(custom)
-                    }
-                })
-    }
-
-    /// 기본 러너, Petdex 펫, 내 러너를 통틀어 지금과 다른 러너 하나.
-    private func pickRandomRunner() {
-        let builtIns = Runner.allCases.filter { settings.customRunnerID != nil || $0 != settings.runner }
-        let others = (petdex.pets.map { PetdexStore.storageID($0.slug) }
-            + customRunners.runners.map(\.id)).filter { $0 != settings.customRunnerID }
-        let index = Int.random(in: 0..<(builtIns.count + others.count))
-        if index < builtIns.count {
-            settings.select(builtIns[index])
-        } else {
-            customSelection.wrappedValue = others[index - builtIns.count]
-        }
-    }
 
     private var display: SpriteDisplay {
         SpriteDisplay(state: engine.catState, level: engine.alertLevel)
@@ -95,7 +72,9 @@ struct PopoverView: View {
                     trickRequest: page.trick,
                     stageAction: page.stageAction,
                     claudeFinished: engine.turnEnded.eraseToAnyPublisher(), tempo: engine.tempo,
-                    reactions: engine.reacted.eraseToAnyPublisher(), height: height)
+                    reactions: engine.reacted.eraseToAnyPublisher(), height: height,
+                    // 러너 화면은 아래에 같은 일을 하는 큰 단추가 있다
+                    showsPetChip: !windowed && !page.showsRunners)
     }
 
     private var narrowBody: some View {
@@ -192,7 +171,7 @@ struct PopoverView: View {
                 Image(systemName: "person.crop.circle").foregroundStyle(Theme.tertiary)
                 Text(account.email).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
                 if let plan { Text(plan).foregroundStyle(Theme.tertiary) }
-                if switcher.switching { ProgressView().controlSize(.mini) }
+                if switcher.switching { Spinner(size: 12, tint: Theme.secondary, label: "계정을 바꾸는 중") }
                 if !windowed { Spacer(minLength: 4) }
                 if !others.isEmpty {
                     Menu {
@@ -404,7 +383,7 @@ struct PopoverView: View {
                     .foregroundStyle(on ? Theme.primary : Theme.secondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? Theme.track.opacity(1.4) : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Theme.track.opacity(1.4) : Color.clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -413,8 +392,8 @@ struct PopoverView: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(GameKit.slot))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.hairline))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(GameKit.slot))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline))
     }
 
     // MARK: 세션 · 주간
@@ -469,8 +448,8 @@ struct PopoverView: View {
             .frame(height: 18)
             // 숫자와 %를 한 글줄로 둔다. 따로 두면 숫자가 바뀌는 동안 %가 옛 숫자 폭에 놓여 겹친다
             (Text(gauge.map { "\($0.displayPercent)" } ?? "--")
-                .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
-             + Text("%").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(Theme.secondary))
+                .font(.system(size: 28, weight: .semibold).monospacedDigit())
+             + Text("%").font(.system(size: 15, weight: .medium)).foregroundColor(Theme.secondary))
             .contentTransition(.numericText())
             .foregroundStyle(gauge == nil ? Theme.tertiary : gauge!.percent >= 80 ? Theme.ring(gauge!.percent) : Theme.primary)
             .animation(.easeOut(duration: 0.25), value: gauge?.displayPercent)

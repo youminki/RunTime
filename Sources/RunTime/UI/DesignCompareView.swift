@@ -60,7 +60,7 @@ struct DesignCompareView: View {
             if model.preset == 0 {
                 HStack(spacing: 6) {
                     DatePicker("", selection: $model.from, in: ...Date(), displayedComponents: .date).labelsHidden()
-                    Image(systemName: "arrow.right").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(WL.muted)
+                    Image(systemName: "arrow.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.muted)
                     DatePicker("", selection: $model.to, in: ...Date(), displayedComponents: .date).labelsHidden()
                     Spacer(minLength: 0)
                 }
@@ -75,7 +75,7 @@ struct DesignCompareView: View {
                 Spacer(minLength: 0)
                 if model.source == .figma {
                     if model.running {
-                        ProgressView().controlSize(.small)
+                        Spinner(label: "견주는 중")
                     } else if model.currentResult == nil {
                         Button { run() } label: { Label("비교", systemImage: "arrow.left.arrow.right") }
                             .buttonStyle(NotionButtonStyle(kind: .primary))
@@ -100,8 +100,8 @@ struct DesignCompareView: View {
 
     private func screenChip(_ screen: DesignCompareModel.Target) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "rectangle.on.rectangle").font(.system(size: 11.5)).foregroundStyle(WL.accent)
-            Text(screen.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+            Image(systemName: "rectangle.on.rectangle").font(.system(size: 12)).foregroundStyle(WL.accent)
+            Text(screen.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Text(screen.screenID).font(WL.number).foregroundStyle(WL.muted).lineLimit(1)
             Spacer(minLength: 4)
             Button { model.open(fileKey: model.fileKey ?? "", path: model.path) } label: {
@@ -264,7 +264,7 @@ struct DesignCompareView: View {
         return Button { page.selected = latest.id; if sync.history.events.contains(where: { $0.id == latest.id }) { sync.markSeen([latest.id]) } } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(DesignFormat.title(latest)).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                    Text(DesignFormat.title(latest)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
                     if group.events.count > 1 {
                         Text("\(group.events.count)번 바뀜").font(WL.label).foregroundStyle(WL.muted).fixedSize()

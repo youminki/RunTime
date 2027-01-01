@@ -389,6 +389,7 @@ Claude Code는 macOS에서 OAuth 토큰을 키체인 항목 `Claude Code-credent
 | `--petdex-names [묶음 수]` | Petdex 목록을 받고 공식 이름표에 없는 이름을 Claude로 다듬어 바뀐 이름을 출력 |
 | `--pet-import [폴더 또는 zip]` | `~/.codex/pets`·`~/.petdex/pets`에서 찾은 펫을 적고, 경로를 주면 가져오기 |
 | `--soak-check [분]` | 메뉴바 러너와 꺼낸 펫을 오래(안 주면 10분) 돌리며 메모리·CPU, 화면 밖으로 나감, 멈춤을 잼. 릴리스 빌드로 잰다 |
+| `--park-check` | 창을 닫은 뒤 피그마 기록을 메모리에서 내려놓고 다시 읽어도 같은지, 읽는 중에 고친 설정이 남는지 봄. `RUNTIME_DESIGN_HISTORY`로 사본을 가리키고 씀 |
 | `--pet-loops <out.png> [자른 폴더들이 든 폴더]` | 펫마다 되풀이하는 장면과 쓰지 않는 줄, 거꾸로 달리는 시트인지 적고 상태별 모습을 그림. 폴더를 안 주면 받아 둔 펫 |
 | `--petdex-extract <시트.png> <폴더>` | Petdex 시트를 러너 프레임(서 있기·달리기·점프·생각 등)으로 잘라 저장 |
 | `--menubar-audit <폴더> [화면 배율] [메뉴바 높이] [크기 배율]` | 메뉴바 칸에서 잘림, 키, 어두운 윤곽을 `report.tsv`와 시트로 저장 |
@@ -398,6 +399,8 @@ Claude Code는 macOS에서 OAuth 토큰을 키체인 항목 `Claude Code-credent
 | `--game-bench` | 무대와 게임 한 장면을 그리는 데 드는 시간 재기 (`BENCH_FRAMES`로 장면 수) |
 | `--hero-gif <파일>` | README 맨 위 GIF 만들기 |
 | `RUNTIME_MENU_CHECK=<폴더> RUNTIME_OPEN_PAGE=usage` | 앱 창의 메뉴를 차례로 열어 찍고 전환 시간과 메모리, 화면마다 스크롤을 내릴 때 걸리는 시간을 잼 (`RUNTIME_SCROLL_CHECK`를 주면 일지 주간·월간 스크롤까지 재고 끝냄). `RUNTIME_WORKLOG`, `RUNTIME_DESIGN_HISTORY`, `RUNTIME_HOSTS`로 사본을 가리키고 씀 |
+| `RUNTIME_CLOSE_CHECK=1` | 위 점검에 더해 주면 앱 창을 닫을 때 창이 메모리에서 풀리는지, 피그마 기록을 내려놓았다 되찾는지만 보고 끝냄 |
+| `RUNTIME_SHOT_LINE=<글>` | `--ui-shots`로 찍을 때 무대의 펫 말풍선을 그 글로 늘 띄움 |
 | `--worklog-flow` | 일지를 레드마인으로 보내는 길을 가짜 응답으로 돌려, 실패 때 줄이 남는지와 겹쳐 나가지 않는지 살핌 (서버에 보내지 않음) |
 | `--redmine-flow` | 레드마인 화면의 받기, 고치기, 댓글, 첨부, 관계, 새 일감, 찾기를 가짜 응답으로 끝까지 돌려 나가는 요청을 살핌 (서버에 보내지 않음) |
 | `--redmine-check dupes` | 보낼 목록을 레드마인 댓글 꼴로 찍고, 일감마다 비슷한 댓글이 이미 있는지 읽어 봄 (쓰지 않음) |

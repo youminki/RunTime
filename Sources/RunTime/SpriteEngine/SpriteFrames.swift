@@ -260,8 +260,6 @@ struct SpriteClip {
 /// 코드로 그린 러너 대신 자동 사용된다 (Assets/README.md 참조). 예: cat_run_0.png ... cat_run_7.png
 enum SpriteFrames {
 
-    static let spriteSize = Stage.size
-
     /// 주기를 fps로 나눈 프레임 수와 간격.
     static func timing(cycle: TimeInterval, fps: Double) -> (count: Int, interval: TimeInterval) {
         let count = max(4, Int((cycle * fps).rounded()))

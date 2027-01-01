@@ -1,4 +1,5 @@
 import AVKit
+import Combine
 import SwiftUI
 
 /// 앱 안 사용법. 메뉴마다 짧은 영상으로 순서를 보여 주고, 오른쪽 단계 카드가 영상에 맞춰 따라간다.
@@ -159,6 +160,9 @@ struct GuideTopic: Identifiable, Hashable {
 final class GuidePlayer: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var step = 0
+    /// 첫 장면을 그릴 수 있는지. 그 전에는 재생 칸이 검게 비어 보인다.
+    @Published private(set) var ready = false
+    private var readiness: AnyCancellable?
     private var times: [Double] = []
     private var observer: Any?
     private var endObserver: NSObjectProtocol?
@@ -167,14 +171,14 @@ final class GuidePlayer: ObservableObject {
         player.isMuted = true
         player.actionAtItemEnd = .none
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
-            guard let self else { return }
-            let seconds = time.seconds
-            let index = self.times.lastIndex { $0 <= seconds + 0.05 } ?? 0
-            if index != self.step { self.step = index }
+            // 메인 큐로 받도록 걸어 두어 늘 메인에서 불린다
+            MainActor.assumeIsolated { self?.follow(time.seconds) }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
-            self?.player.seek(to: .zero)
-            self?.player.play()
+            MainActor.assumeIsolated {
+                self?.player.seek(to: .zero)
+                self?.player.play()
+            }
         }
     }
 
@@ -183,14 +187,25 @@ final class GuidePlayer: ObservableObject {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
     }
 
+    private func follow(_ seconds: Double) {
+        let index = times.lastIndex { $0 <= seconds + 0.05 } ?? 0
+        if index != step { step = index }
+    }
+
     func load(_ topic: GuideTopic) {
         times = topic.stepTimes
         step = 0
+        ready = false
         guard let url = topic.videoURL else {
             player.replaceCurrentItem(with: nil)
             return
         }
-        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        let item = AVPlayerItem(url: url)
+        readiness = item.publisher(for: \.status).receive(on: DispatchQueue.main).sink { [weak self] status in
+            // 열지 못해도 받는 중 표시가 끝없이 돌지 않게 재생 칸을 내보인다
+            if status != .unknown { self?.ready = true }
+        }
+        player.replaceCurrentItem(with: item)
         player.play()
     }
 
@@ -231,6 +246,7 @@ struct GuideView: View {
             detail
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WL.canvas)
         .onAppear { player.load(selected) }
         .onDisappear { player.stop() }
         .onReceive(state.$selected.dropFirst()) { player.load($0) }
@@ -244,7 +260,7 @@ struct GuideView: View {
             Text("메뉴를 고르면 영상으로 보여 드립니다").font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 10).padding(.bottom, 10)
             ForEach(["Claude", "업무", "도구"], id: \.self) { group in
-                Text(group).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                Text(group).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
                 ForEach(GuideTopic.all.filter { $0.group == group }) { topic in row(topic) }
             }
@@ -267,8 +283,8 @@ struct GuideView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .foregroundStyle(on ? Color.accentColor : Color.primary)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.accentColor.opacity(0.14) : .clear))
+            .foregroundStyle(on ? WL.accent : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? WL.accent.opacity(0.14) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -279,18 +295,14 @@ struct GuideView: View {
     private var detail: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: selected.icon).font(.system(size: 22)).foregroundStyle(Color.accentColor)
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.accentColor.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected.title).font(.system(size: 20, weight: .bold))
-                    Text(selected.summary).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    Text(selected.summary).font(.system(size: 12)).foregroundStyle(.secondary)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Button(selected.openTitle) { open(selected.target) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(NotionButtonStyle(kind: .primary))
             }
             // 요약이 한 줄이든 두 줄이든 아래 영상이 같은 자리에 있게 머리말 높이를 고정한다
             .frame(height: 58)
@@ -309,29 +321,31 @@ struct GuideView: View {
         Group {
             if selected.videoURL != nil {
                 VideoSurface(player: player.player)
+                    .opacity(player.ready ? 1 : 0)
+                    .background(WL.callout)
+                    .overlay { if !player.ready { LoadingNote("영상을 여는 중") } }
             } else {
                 Color.black.opacity(0.05).overlay(Text("영상을 찾지 못했습니다").foregroundStyle(.secondary))
             }
         }
         .aspectRatio(776.0 / 586.0, contentMode: .fit)
         .frame(width: 540)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.separator))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.separator))
         .accessibilityLabel("\(selected.title) 사용 영상")
     }
 
     private var steps: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(selected.steps.enumerated()), id: \.offset) { index, step in
                 let on = player.step == index
                 Button { player.seek(toStep: index) } label: {
                     HStack(alignment: .top, spacing: 10) {
                         Text("\(index + 1)")
-                            .font(.system(size: 12, weight: .bold)).foregroundStyle(on ? .white : Color.accentColor)
-                            .frame(width: 22, height: 22)
-                            .background(Circle().fill(on ? Color.accentColor : Color.accentColor.opacity(0.14)))
+                            .font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(on ? WL.accent : WL.muted)
+                            .frame(width: 16, alignment: .leading)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(step.title).font(.system(size: 13.5, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                            Text(step.title).font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                             Text(step.detail).font(.system(size: 12)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -339,10 +353,7 @@ struct GuideView: View {
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(on ? Color.accentColor.opacity(0.10) : Color.primary.opacity(0.03)))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(on ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1.5))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? WL.selected : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -354,39 +365,33 @@ struct GuideView: View {
 
     private var tips: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("알아 두면 좋습니다").font(.system(size: 12, weight: .semibold))
+            Text("참고").font(.system(size: 12, weight: .semibold))
             ForEach(selected.tips, id: \.self) { tip in
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "lightbulb").font(.system(size: 11)).foregroundStyle(.orange).padding(.top, 1)
-                    Text(tip).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+                Text(tip).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.07)))
     }
 }
 
-/// 화면을 처음 열었을 때 위에 뜨는 한 줄 안내. 한 번 닫으면 그 화면에서는 다시 뜨지 않는다.
+/// 화면을 처음 열었을 때 맨 위에 붙는 한 줄 안내. 닫거나 다른 화면으로 가면 그 화면에서는 다시 뜨지 않는다.
 struct GuideHint: View {
-    let topic: GuideTopic
     var show: () -> Void
     var dismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "play.circle.fill").foregroundStyle(Color.accentColor)
-            Text("처음 쓰시나요? 짧은 영상으로 순서를 보여 드립니다.").font(.system(size: 12))
-            Button("영상 보기", action: show).controlSize(.small)
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("닫기")
+            Text("이 화면을 쓰는 순서를 짧은 영상으로 볼 수 있습니다").font(WL.meta).foregroundStyle(WL.muted)
+            Button("영상 보기", action: show).buttonStyle(TextLinkButtonStyle())
+            Spacer(minLength: 12)
+            Button(action: dismiss) { Image(systemName: "xmark") }
+                .buttonStyle(GhostIconButtonStyle())
+                .accessibilityLabel("안내 닫기")
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Capsule().fill(.regularMaterial))
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .padding(.leading, 20).padding(.trailing, 10)
+        .frame(height: 36)
+        .background(WL.callout)
+        .overlay(alignment: .bottom) { Rectangle().fill(WL.border).frame(height: 1) }
     }
 }
 

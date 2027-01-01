@@ -199,7 +199,10 @@ struct ProblemReportView: View {
             Text("무엇이 이상한가요?").font(.system(size: 13, weight: .semibold))
             TextEditor(text: $model.draft)
                 .font(.system(size: 12))
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 4).padding(.vertical, 8)
                 .frame(height: 110)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
             HStack {
                 Text("첫 줄이 메일 제목이 됩니다").foregroundStyle(.secondary)
@@ -216,7 +219,7 @@ struct ProblemReportView: View {
             HStack(spacing: 10) {
                 ForEach(model.shots) { shot in thumbnail(shot) }
                 ForEach(0..<model.converting, id: \.self) { _ in
-                    ProgressView().controlSize(.small).frame(width: 120, height: 84)
+                    Spinner().frame(width: 120, height: 84)
                 }
                 if model.canAdd {
                     VStack(spacing: 6) {
@@ -225,7 +228,7 @@ struct ProblemReportView: View {
                     }
                     .frame(width: 120, height: 84)
                     .overlay(RoundedRectangle(cornerRadius: 6)
-                        .stroke(model.dropTargeted ? Color.accentColor : Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                        .stroke(model.dropTargeted ? WL.accent : Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4])))
                 }
             }
 
@@ -237,7 +240,7 @@ struct ProblemReportView: View {
                     Text(result).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
-                if model.sending { ProgressView().controlSize(.small) }
+                if model.sending { Spinner(label: "보내는 중") }
                 Button("닫기", action: close).keyboardShortcut(.cancelAction)
                 Button("보내기") { model.send(close: close) }
                     .keyboardShortcut(.defaultAction)

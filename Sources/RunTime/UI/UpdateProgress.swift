@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// 업데이트 진행 막대. 채워진 쪽에 빛이 지나가 멈추지 않고 일하는 중인 것이 보인다.
+/// 업데이트 진행 막대.
 struct UpdateGauge: View {
     let fraction: Double
     var track: Color = Color.white.opacity(0.16)
-
-    private static let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -13,19 +11,8 @@ struct UpdateGauge: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 Capsule()
-                    .fill(LinearGradient(colors: [Palette.blue, Palette.teal], startPoint: .leading, endPoint: .trailing))
+                    .fill(Palette.blue)
                     .frame(width: width)
-                    .overlay(alignment: .leading) {
-                        if !Self.reduceMotion {
-                            TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-                                let t = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
-                                LinearGradient(colors: [.clear, .white.opacity(0.5), .clear], startPoint: .leading, endPoint: .trailing)
-                                    .frame(width: 36)
-                                    .offset(x: -36 + (width + 36) * t)
-                            }
-                        }
-                    }
-                    .clipShape(Capsule())
                     .animation(.easeOut(duration: 0.45), value: fraction)
             }
         }
@@ -42,7 +29,7 @@ struct UpdateProgressPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Palette.teal)
+                Spinner(size: 12, tint: .white, label: progress.step)
                 Text(progress.step).lineLimit(1)
                 Spacer(minLength: 4)
                 if let remaining = progress.remaining {
@@ -56,8 +43,8 @@ struct UpdateProgressPanel: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.58)))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.58)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
         .padding(8)
         // 무대 쓰다듬기 입력을 가리지 않는다
         .allowsHitTesting(false)
@@ -91,8 +78,8 @@ struct UpdateBubble: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(white: hover.on ? 1 : 0.97)))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: hover.on ? 1 : 0.97)))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(Palette.blue.opacity(hover.on ? 0.9 : 0.5), lineWidth: 1))
             .overlay(alignment: .bottomLeading) {
                 BubbleTail().fill(Color(white: hover.on ? 1 : 0.97)).frame(width: 7, height: 5).offset(x: 9, y: 4.5)
@@ -135,7 +122,7 @@ struct PatchNotesBubble: View {
             HStack(spacing: 6) {
                 Text("업데이트했습니다").font(.system(size: 12, weight: .bold))
                 Text(Self.version.map { "\($0) · 이번에 바뀐 것" } ?? "이번에 바뀐 것")
-                    .font(.system(size: 11.5)).foregroundStyle(Self.ink.opacity(0.65))
+                    .font(.system(size: 12)).foregroundStyle(Self.ink.opacity(0.65))
                 Spacer(minLength: 4)
                 Button(action: dismiss) {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
@@ -154,13 +141,13 @@ struct PatchNotesBubble: View {
                     ForEach(section.items, id: \.self) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Circle().fill(Self.ink.opacity(0.35)).frame(width: 3, height: 3).offset(y: -2)
-                            Text(item).font(.system(size: 11.5)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            Text(item).font(.system(size: 12)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
             }
             if notes.hiddenCount > 0 {
-                Text("외 \(notes.hiddenCount)개 더 바뀌었습니다").font(.system(size: 11.5)).foregroundStyle(Self.ink.opacity(0.65))
+                Text("외 \(notes.hiddenCount)개 더 바뀌었습니다").font(.system(size: 12)).foregroundStyle(Self.ink.opacity(0.65))
             }
         }
         .foregroundStyle(Self.ink)

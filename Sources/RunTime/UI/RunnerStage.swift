@@ -25,6 +25,8 @@ struct RunnerStage: View {
     var reactions: AnyPublisher<UsageReactions.Reaction, Never> = Empty().eraseToAnyPublisher()
     /// 앱 창 러너 화면처럼 크게 띄울 때의 높이. 장면은 높이 150 기준으로 계산하고 그릴 때만 키운다.
     var height: CGFloat = RunnerStage.height
+    /// 무대에 펫 꺼내기 단추를 둘지.
+    var showsPetChip = true
 
     @StateObject private var model = StageModel()
     @ObservedObject private var updater = AppUpdater.shared
@@ -150,7 +152,7 @@ struct RunnerStage: View {
     private var controls: some View {
         HStack(spacing: 4) {
             if !model.isPlaying {
-                PetChip()
+                if showsPetChip { PetChip() }
                 StageButton(systemImage: "figure.run", title: "달리기", selected: model.chooser == .game) {
                     model.chooser = model.chooser == .game ? nil : .game
                 }
@@ -229,18 +231,24 @@ struct RunnerStage: View {
 
     private func hintItem(_ key: String, _ action: String) -> some View {
         HStack(spacing: 3) {
-            Text(key).font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white)
-            Text(action).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.7))
+            Text(key).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+            Text(action).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
         }
     }
 
+    /// 화면을 찍을 때 말풍선을 늘 띄워 단추와 겹치는지 본다.
+    private static let shotLine = ProcessInfo.processInfo.environment["RUNTIME_SHOT_LINE"]
+
     private var bubbleLayer: some View {
         GeometryReader { geo in
-            if let text = model.bubble {
+            if let text = model.bubble ?? Self.shotLine {
                 // 크게 띄운 무대에서도 러너 머리 옆에 오게 장면 배율만큼 옮기고 키운다
                 let scale = geo.size.height / Self.height
+                let x = min(geo.size.width * model.bubbleX + 74 * scale, geo.size.width - 64 * scale)
+                // 좁은 무대에서는 오른쪽 위 단추 줄과 겹치지 않게 그 아래에 둔다
+                let crowded = x + 60 * scale > geo.size.width - (showsPetChip ? 212 : 140)
                 SpeechBubble(text: text, scale: scale)
-                    .position(x: min(geo.size.width * model.bubbleX + 74 * scale, geo.size.width - 64 * scale), y: 24 * scale)
+                    .position(x: x, y: (crowded ? 48 : 24) * scale)
                     .transition(.opacity.combined(with: .offset(y: 3)))
             }
         }
@@ -308,7 +316,6 @@ private struct SpeechBubble: View {
     }
 }
 
-/// 무대 위 반투명 작은 단추. 고른 단추는 금색 테두리로 표시한다.
 /// 무대 머리줄의 펫 꺼내기·넣기. 지금 러너 얼굴을 붙여 무엇을 꺼내는지 보인다. 꺼내 둔 동안은 켜진 단추로 보인다.
 private struct PetChip: View {
     @ObservedObject private var settings = AppSettings.shared
@@ -323,6 +330,7 @@ private struct PetChip: View {
     }
 }
 
+/// 무대 위 반투명 작은 단추. 고른 단추는 금색 테두리로 표시한다.
 private struct StageButton: View {
     let systemImage: String
     /// 있으면 심볼 대신 이 그림을 붙인다 (러너 얼굴).

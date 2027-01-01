@@ -95,6 +95,8 @@ final class DesignHistoryPage: ObservableObject {
     @Published var stepRequest = 0
 
     private func dropSelection(outside scope: Scope) {
+        // 읽는 중에는 기록이 비어 있어 고른 것이 모두 밖으로 보인다
+        guard !DesignSync.shared.loading else { return }
         let history = DesignSync.shared.history
         func inside(_ fileKey: String, _ path: String, menus: [String] = []) -> Bool {
             switch scope {
@@ -196,7 +198,7 @@ final class DesignHistoryPage: ObservableObject {
                 addingLink = false
                 flash(problem.message)
             case .success(let link):
-                flash(link.needsFetch ? link.message + " · 가져오는 중…" : link.message)
+                flash(link.needsFetch ? link.message + " · 가져오는 중" : link.message)
                 guard link.needsFetch else {
                     addingLink = false
                     open(link, sync: sync)
@@ -256,6 +258,7 @@ struct DesignHistoryView: View {
         GeometryReader { geo in
             let sidebar = min(page.sidebarWidth, max(Self.sidebarRange.lowerBound, geo.size.width - Self.timelineRange.lowerBound - Self.detailMinWidth - 2))
             let timeline = min(page.timelineWidth, max(Self.timelineRange.lowerBound, geo.size.width - sidebar - Self.detailMinWidth - 2))
+            if sync.loading { reading(sidebar: sidebar, timeline: timeline) } else {
             HStack(spacing: 0) {
                 DesignSidebar(sync: sync, settings: settings, page: page)
                     .frame(width: sidebar)
@@ -279,6 +282,7 @@ struct DesignHistoryView: View {
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            }
         }
         .background(WL.canvas)
         .foregroundStyle(WL.text)
@@ -288,7 +292,7 @@ struct DesignHistoryView: View {
             // 체크한 변경을 처리할 때만 목록과 함께 보이게 화면 가운데에 둔다
             // 토스트는 막대 위에 겹쳐 띄워, 뜰 때 막대 단추가 밀려 잘못 누르지 않게 한다
             ZStack(alignment: .bottom) {
-                if !(settings.sources.isEmpty && sync.history.files.isEmpty) {
+                if !sync.loading, !(settings.sources.isEmpty && sync.history.files.isEmpty) {
                     floatingBar.padding(.leading, checkedEvents.isEmpty ? page.sidebarWidth + page.timelineWidth : 0)
                 }
                 if let toast = page.toast { Toast(message: toast).padding(.bottom, 56).transition(.opacity) }
@@ -325,6 +329,17 @@ struct DesignHistoryView: View {
     }
 
     private struct AlertPickerTarget: Identifiable { let id: String }
+
+    /// 기록을 읽는 동안의 자리. 빈 기록으로 그리면 가져온 적 없는 것처럼 보인다.
+    private func reading(sidebar: CGFloat, timeline: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            SkeletonList(label: "기록을 읽는 중").padding(.top, 14).frame(width: sidebar).background(WL.sidebar)
+            Rectangle().fill(WL.border).frame(width: 1)
+            SkeletonList(style: .twoLines, rowHeight: 56).padding(.top, 14).frame(width: timeline).accessibilityHidden(true)
+            Rectangle().fill(WL.border).frame(width: 1)
+            SkeletonList(style: .paragraph, rowHeight: 28, inset: 32).padding(.top, 14).accessibilityHidden(true)
+        }
+    }
 
     // MARK: 거르기
 
@@ -443,17 +458,36 @@ struct DesignHistoryView: View {
         if !checked.isEmpty || stepping || acts {
             HStack(spacing: 4) {
                 if checked.isEmpty {
-                    itemBar(order: order, stepping: stepping, screen: screen, event: event, acts: acts)
+                    // 상세 칸이 좁으면 막대가 창 밖으로 잘리지 않게 단축키 표시, 문구 단추의 글 순으로 줄인다
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(BarFit.allCases, id: \.self) { fit in
+                            HStack(spacing: 4) {
+                                itemBar(order: order, stepping: stepping, screen: screen, event: event, acts: acts, fit: fit)
+                            }
+                            .fixedSize()
+                        }
+                    }
                 } else {
-                    bulkBar(checked)
+                    HStack(spacing: 4) { bulkBar(checked) }.fixedSize()
                 }
             }
             .padding(5)
             // macOS·iOS의 떠 있는 도구 막대처럼 뒤가 비치는 재질에 옅은 테두리와 그림자를 둔다
             .background(Capsule().fill(.regularMaterial))
             .overlay(Capsule().strokeBorder(WL.border, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
-            .fixedSize()
+            .floatingShadow()
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private enum BarFit: CaseIterable { case full, short, icon }
+
+    @ViewBuilder private func promptLabel(_ title: String, fit: BarFit) -> some View {
+        switch fit {
+        case .full: Label(title, systemImage: "doc.on.doc")
+        case .short: Label("Claude 문구", systemImage: "doc.on.doc")
+        case .icon: Image(systemName: "doc.on.doc").accessibilityLabel(title)
         }
     }
 
@@ -462,7 +496,7 @@ struct DesignHistoryView: View {
     private var returnKey: KeyboardShortcut? { page.searchFocused ? nil : KeyboardShortcut(.return, modifiers: .command) }
 
     @ViewBuilder private func itemBar(order: [String], stepping: Bool, screen: (fileKey: String, screen: ScreenSnapshot)?,
-                                      event: DesignEvent?, acts: Bool) -> some View {
+                                      event: DesignEvent?, acts: Bool, fit: BarFit) -> some View {
         if stepping {
             let index = stepIndex
             Button { step(-1) } label: { Image(systemName: "chevron.up") }
@@ -471,7 +505,7 @@ struct DesignHistoryView: View {
                 .disabled((index ?? 0) <= 0)
                 .tip(steppingScreens ? "이전 화면 (⌥↑)" : "이전 변경 (⌥↑)")
             Text(index.map { "\($0 + 1) / \(order.count)" } ?? (steppingScreens ? "화면 \(order.count)" : "\(order.count)건"))
-                .font(.system(size: 13.5, weight: .semibold)).monospacedDigit()
+                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(WL.text).frame(minWidth: 48)
             Button { step(1) } label: { Image(systemName: "chevron.down") }
                 .buttonStyle(BarButtonStyle(kind: .icon))
@@ -483,26 +517,26 @@ struct DesignHistoryView: View {
         if let screen {
             let pending = sync.pendingEvents(for: screen.screen, in: screen.fileKey)
             Button { copy(sync.claudePrompt(for: screen.screen, in: screen.fileKey)) } label: {
-                Label("이 화면 Claude 문구", systemImage: "doc.on.doc")
+                promptLabel("이 화면 Claude 문구", fit: fit)
             }
             .buttonStyle(BarButtonStyle(kind: pending.isEmpty ? .primary : .secondary))
             .tip(pending.isEmpty ? "이 화면을 처음 마크업해 달라는 글을 복사합니다" : "반영할 변경만 정리한 글을 복사합니다")
             if !pending.isEmpty {
-                Button { applyScreen(pending) } label: { primaryLabel("모두 반영 완료 \(pending.count)", icon: "checkmark.circle") }
+                Button { applyScreen(pending) } label: { primaryLabel("모두 반영 완료 \(pending.count)", icon: "checkmark.circle", hint: fit == .full) }
                     .buttonStyle(BarButtonStyle(kind: .primary))
                     .keyboardShortcut(returnKey)
                     .tip("이 화면의 변경 \(pending.count)건을 반영 완료로 넘기고 다음 화면을 엽니다 (⌘↩)")
             }
         } else if let event {
             if copyable(event) {
-                Button { copy(sync.claudePrompt(for: event)) } label: { Label("이 변경 Claude 문구", systemImage: "doc.on.doc") }
+                Button { copy(sync.claudePrompt(for: event)) } label: { promptLabel("이 변경 Claude 문구", fit: fit) }
                     .buttonStyle(BarButtonStyle(kind: stored(event) ? .secondary : .primary))
                     .tip("이 변경을 반영해 달라는 글을 복사합니다")
             }
             if stored(event) {
                 let applied = sync.history.isApplied(event)
                 Button { toggleApplied(event) } label: {
-                    primaryLabel(applied ? "반영 완료 풀기" : "반영 완료", icon: applied ? "arrow.uturn.backward" : "checkmark.circle")
+                    primaryLabel(applied ? "반영 완료 풀기" : "반영 완료", icon: applied ? "arrow.uturn.backward" : "checkmark.circle", hint: fit == .full)
                 }
                 .buttonStyle(BarButtonStyle(kind: applied ? .secondary : .primary))
                 .keyboardShortcut(returnKey)
@@ -517,7 +551,7 @@ struct DesignHistoryView: View {
         let allPicked = checked.count == all.count
         let undo = page.scope == .applied
         let promptable = checked.filter(copyable)
-        Text("\(checked.count)건 선택").font(.system(size: 13.5, weight: .semibold)).monospacedDigit()
+        Text("\(checked.count)건 선택").font(.system(size: 13, weight: .semibold)).monospacedDigit()
             .foregroundStyle(WL.text).padding(.leading, 12).padding(.trailing, 2)
         Button(allPicked ? "모두 해제" : "전체 \(all.count)건") { page.bulk = allPicked ? [] : Set(all.map(\.id)) }
             .buttonStyle(BarButtonStyle(kind: .icon))
@@ -563,11 +597,11 @@ struct DesignHistoryView: View {
     }
 
     /// 주된 단추. 단축키를 옅게 붙여 키로도 누를 수 있음을 알린다.
-    private func primaryLabel(_ title: String, icon: String) -> some View {
+    private func primaryLabel(_ title: String, icon: String, hint: Bool = true) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
             Text(title)
-            Text("⌘↩").font(.system(size: 11.5, weight: .medium)).opacity(0.65)
+            if hint { Text("⌘↩").font(.system(size: 12, weight: .medium)).opacity(0.65) }
         }
     }
 
@@ -825,7 +859,7 @@ private struct DesignSidebar: View {
                     if let key = page.project {
                         ProjectSwatch(name: sync.projectName(key))
                     } else {
-                        Image(systemName: "square.stack").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+                        Image(systemName: "square.stack").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     }
                     Text(page.project.map(sync.projectName) ?? "모든 프로젝트").font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     if let key = page.project, sync.source(key)?.scope.isEmpty == false {
@@ -868,7 +902,7 @@ private struct DesignSidebar: View {
                     Button { pickAlerts(keys) } label: {
                         HStack(spacing: 7) {
                             Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 14)
-                            Text("맡은 메뉴 고르기").font(.system(size: 13.5))
+                            Text("맡은 메뉴 고르기").font(.system(size: 13))
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(WL.muted)
@@ -925,7 +959,7 @@ private struct DesignSidebar: View {
                 ForEach(keys, id: \.self) { key in
                     Button(sync.projectName(key)) { page.alertPicker = key }.disabled(sync.history.files[key] == nil)
                 }
-            } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary) }
+            } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24, height: 24)
                 .tip("알림 받을 메뉴 고르기")
         }
@@ -942,7 +976,7 @@ private struct DesignSidebar: View {
         return Button { page.scope = target } label: {
             HStack(spacing: 7) {
                 Image(systemName: "bell.fill").font(.system(size: 11)).foregroundStyle(WL.accent).frame(width: 14)
-                Text(path.components(separatedBy: " > ").last ?? path).font(.system(size: 13.5, weight: .medium))
+                Text(path.components(separatedBy: " > ").last ?? path).font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                 if page.project == nil && visibleFiles.count > 1 {
                     Text(project).font(WL.caption).foregroundStyle(WL.projectColor(project)).lineLimit(1)
@@ -969,7 +1003,7 @@ private struct DesignSidebar: View {
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             TextField("찾기", text: $page.search)
                 .textFieldStyle(.plain)
                 .font(WL.meta)
@@ -1001,7 +1035,7 @@ private struct DesignSidebar: View {
     private var linkButton: some View {
         Button { page.addLink(NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", sync: sync) } label: {
             Group {
-                if page.addingLink { ProgressView().controlSize(.small) } else { Image(systemName: "link").font(.system(size: 13, weight: .semibold)).foregroundStyle(WL.accent) }
+                if page.addingLink { Spinner() } else { Image(systemName: "link").font(.system(size: 13, weight: .semibold)).foregroundStyle(WL.accent) }
             }
             .frame(width: 28, height: 30)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WL.surface))
@@ -1042,7 +1076,7 @@ private struct DesignSidebar: View {
         if own || hovered {
             Button { sync.setAlert(path, on: !on, in: fileKey) } label: {
                 Image(systemName: on ? "bell.fill" : "bell")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(on ? WL.accent : .secondary)
                     .frame(width: 18, height: 18)
                     .contentShape(Rectangle())
@@ -1097,7 +1131,7 @@ private struct DesignSidebar: View {
             if header { projectHeader(file, nodes: nodes, collapsed: collapsed) }
             if !collapsed {
                 if rows.isEmpty {
-                    Text(sync.history.files[file.key] == nil ? (sync.syncing ? "처음 가져오는 중…" : "아직 가져오지 않았습니다")
+                    Text(sync.history.files[file.key] == nil ? (sync.syncing ? "처음 가져오는 중" : "아직 가져오지 않았습니다")
                          : page.search.trimmingCharacters(in: .whitespaces).isEmpty ? "보이는 메뉴가 없습니다" : "찾는 말에 맞는 메뉴가 없습니다")
                         .font(WL.caption).foregroundStyle(.secondary).padding(.leading, 28).padding(.vertical, 4)
                 }
@@ -1130,7 +1164,7 @@ private struct DesignSidebar: View {
             Button { page.scope = target } label: {
                 HStack(spacing: 7) {
                     ProjectSwatch(name: name)
-                    Text(name).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                    Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     if sync.source(file.key)?.scope.isEmpty == false {
                         // 링크한 화면만 지켜보는 프로젝트
                         Image(systemName: "link").font(.system(size: 11, weight: .semibold)).foregroundStyle(WL.muted)
@@ -1203,7 +1237,7 @@ private struct DesignSidebar: View {
     private func fetchButton(_ fileKey: String, name: String) -> some View {
         Button { fetch(fileKey, name: name) } label: {
             if sync.fetching == fileKey {
-                ProgressView().controlSize(.mini)
+                Spinner(size: 12)
             } else {
                 Image(systemName: sync.isBusy(fileKey) ? "clock" : "arrow.down.circle")
             }
@@ -1297,7 +1331,7 @@ private struct DesignSidebar: View {
         return Button { page.scope = target } label: {
             HStack(spacing: 7) {
                 Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Color.yellow.opacity(0.85)).frame(width: 14)
-                Text(path.components(separatedBy: " > ").last ?? path).font(.system(size: 13.5, weight: .medium))
+                Text(path.components(separatedBy: " > ").last ?? path).font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                 if page.project == nil && settings.sources.filter({ !$0.isHidden }).count > 1 {
                     Text(project).font(WL.caption).foregroundStyle(WL.projectColor(project)).lineLimit(1)
@@ -1361,7 +1395,7 @@ private struct DesignSidebar: View {
 
     private func hiddenRow(_ title: String, detail: String, show: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.system(size: 13.5)).foregroundStyle(.secondary).lineLimit(1)
+            Text(title).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 4)
             Button(action: show) { Image(systemName: "eye") }
                 .buttonStyle(GhostIconButtonStyle())
@@ -1425,7 +1459,7 @@ private struct DesignSidebar: View {
                     if !parent && screens > 0 { statusDot(state(fileKey, node.path)) } else if !parent { Color.clear.frame(width: 6, height: 6) }
                     // 지금 화면이 없는 줄은 이유를 붙인다: 지워진 화면이면 "삭제됨", 페이지 이력만 있으면 "이력"
                     (Text(node.name) + Text(screens == 0 ? "  " + emptyReason(fileKey, node.path) : "").font(WL.caption).foregroundColor(WL.faint))
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(selected ? WL.accent : screens == 0 ? WL.muted : WL.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -1480,7 +1514,7 @@ private struct DesignSidebar: View {
         let busy = sync.isBusy(fileKey, menu: path)
         if sync.canFetchMenu(fileKey, path) && (hovered || busy) {
             Button { fetchMenu(fileKey, path, name: name) } label: {
-                if busy && sync.fetchingMenu?.fileKey == fileKey { ProgressView().controlSize(.mini) }
+                if busy && sync.fetchingMenu?.fileKey == fileKey { Spinner(size: 12) }
                 else { Image(systemName: busy ? "clock" : "arrow.down.circle") }
             }
             .buttonStyle(GhostIconButtonStyle())
@@ -1512,11 +1546,11 @@ private struct DesignSidebar: View {
         let selected = selected ?? (page.scope == target)
         return Button { page.scope = target } label: {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 12.5, weight: .medium)).foregroundStyle(showsBadge || selected ? WL.accent : .secondary)
+                Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(showsBadge || selected ? WL.accent : .secondary)
                     .frame(width: 16)
-                Text(title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(selected ? WL.accent : WL.text)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(selected ? WL.accent : WL.text)
                 Spacer(minLength: 4)
-                if showsBadge { badge(count, fallback: nil) }
+                if showsBadge { badge(count, fallback: nil, filled: true) }
                 else if count > 0 { Text("\(count)").font(WL.number).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 8)
@@ -1529,13 +1563,16 @@ private struct DesignSidebar: View {
         .onHover { hover.update(key, $0) }
     }
 
-    /// 확인 안 한 변경은 파란 알약, 없으면 옅은 숫자(접은 묶음의 화면 수).
-    @ViewBuilder private func badge(_ unseen: Int, fallback: Int?) -> some View {
-        if unseen > 0 {
-            Text("\(unseen)").font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+    /// 확인 안 한 변경 수. 채운 알약은 맨 위 "변경"에만 두고 메뉴 줄은 파란 숫자로 둔다. 줄마다 채우면 이름보다 배지가 먼저 읽힌다.
+    /// 확인할 것이 없으면 옅은 숫자(접은 묶음의 화면 수).
+    @ViewBuilder private func badge(_ unseen: Int, fallback: Int?, filled: Bool = false) -> some View {
+        if unseen > 0, !filled {
+            Text("\(unseen)").font(WL.number).foregroundStyle(WL.accent)
+        } else if unseen > 0 {
+            Text("\(unseen)").font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16)
-                .background(Capsule().fill(WL.accent))
+                .background(Capsule().fill(WL.accentFill))
         } else if let fallback, fallback > 0 {
             Text("\(fallback)").font(WL.number).foregroundStyle(WL.muted)
         }
@@ -1575,7 +1612,7 @@ private struct DesignSidebar: View {
                     sync.sync { count in page.flash(sync.fetchMessage(count)) }
                 }
             } label: {
-                if sync.syncing { ProgressView().controlSize(.small).frame(width: 16, height: 16) }
+                if sync.syncing { Spinner() }
                 else { Image(systemName: "arrow.clockwise") }
             }
             .buttonStyle(GhostIconButtonStyle())
@@ -1598,7 +1635,7 @@ private struct DesignSidebar: View {
     private var status: String {
         if sync.syncing {
             let waiting = sync.queued.isEmpty ? "" : " · 대기 \(sync.queued.count)개"
-            return (sync.progress.isEmpty ? "가져오는 중…" : sync.progress) + waiting
+            return (sync.progress.isEmpty ? "가져오는 중" : sync.progress) + waiting
         }
         if !settings.hasToken { return "토큰을 넣어야 가져옵니다" }
         if settings.sources.isEmpty { return "지켜볼 화면설계서가 없습니다" }
@@ -1636,7 +1673,7 @@ private struct DesignOnboarding: View {
             .wlSurface()
             HStack(spacing: 8) {
                 if settings.hasToken {
-                    Button(page.addingLink ? "가져오는 중…" : "복사한 링크 붙여넣기") {
+                    Button(page.addingLink ? "가져오는 중" : "복사한 링크 붙여넣기") {
                         page.addLink(NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", sync: .shared)
                     }
                     .buttonStyle(NotionButtonStyle(kind: .primary))
@@ -1657,7 +1694,7 @@ private struct DesignOnboarding: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle().fill(done ? WL.done : WL.callout)
-                if done { Image(systemName: "checkmark").font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white) }
+                if done { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white) }
                 else { Text("\(number)").font(WL.number).foregroundStyle(WL.muted) }
             }
             .frame(width: 22, height: 22)
@@ -1748,7 +1785,11 @@ struct DesignTimeline: View {
                                     } else {
                                         groupRow(group)
                                         if !page.foldedEventGroups.contains(group.id) {
-                                            ForEach(group.events) { eventRow($0, nested: true) }
+                                            let shared = DesignEventGroupRow.sharedPhase(group.events)
+                                            let head = group.events.map(\.detectedAt).max().map { DesignFormat.time($0) }
+                                            ForEach(group.events) {
+                                                eventRow($0, nested: true, showsPhase: shared == nil, showsTime: DesignFormat.time($0.detectedAt) != head)
+                                            }
                                         }
                                     }
                                 }
@@ -1800,12 +1841,12 @@ struct DesignTimeline: View {
         DesignHistory.days(events).flatMap { eventGroups($0.events).flatMap(\.events) }
     }
 
-    private func eventRow(_ event: DesignEvent, nested: Bool) -> some View {
+    private func eventRow(_ event: DesignEvent, nested: Bool, showsPhase: Bool = true, showsTime: Bool = true) -> some View {
         DesignEventRow(event: event, seen: sync.history.isSeen(event), selected: page.selected == event.id,
                        project: showsProject ? sync.projectName(event.fileKey) : nil,
                        progress: sync.history.progress(event),
                        checked: page.bulk.contains(event.id), checking: !page.bulk.isEmpty,
-                       toggleCheck: { toggleCheck(event.id) }, nested: nested) {
+                       toggleCheck: { toggleCheck(event.id) }, nested: nested, showsPhase: showsPhase, showsTime: showsTime) {
             // 하나라도 체크했으면 줄을 눌러도 체크만 바꾸고 상세는 그대로 둔다
             if !page.bulk.isEmpty { toggleCheck(event.id); return }
             page.selected = event.id
@@ -1832,8 +1873,8 @@ struct DesignTimeline: View {
     /// 날짜 띠. 목록을 내려도 위에 붙어 있어 지금 어느 날을 보는지 알 수 있다.
     private func dayHeader(_ day: DesignHistory.Day) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "calendar").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(WL.muted)
-            Text(DesignFormat.day(day.day)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(WL.text)
+            Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.muted)
+            Text(DesignFormat.day(day.day)).font(.system(size: 12, weight: .semibold)).foregroundStyle(WL.text)
             Spacer()
             Text("\(day.events.count)건").font(WL.label).monospacedDigit().foregroundStyle(WL.muted)
         }
@@ -1944,8 +1985,8 @@ struct DesignTimeline: View {
             if let menu { sync.syncMenu(menu, in: fileKey, completion: done) } else { sync.sync(only: fileKey, completion: done) }
         } label: {
             HStack(spacing: 6) {
-                if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.down.circle") }
-                Text(busy ? (sync.syncing && (sync.fetchingMenu != nil || sync.fetching == fileKey) ? "가져오는 중…" : "차례 기다리는 중")
+                if busy { Spinner(size: 12) } else { Image(systemName: "arrow.down.circle") }
+                Text(busy ? (sync.syncing && (sync.fetchingMenu != nil || sync.fetching == fileKey) ? "가져오는 중" : "차례 기다리는 중")
                      : menu == nil || compact ? "가져오기" : "이 메뉴 가져오기")
             }
         }
@@ -2105,7 +2146,7 @@ struct DesignTimeline: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11.5, weight: .semibold))
+                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 12, weight: .semibold))
                 // 좁으면 아이콘만 두되, 고른 종류는 무엇으로 걸렀는지 보이게 이름을 남긴다
                 if !short || page.layer != nil {
                     Text(page.layer.map(DesignHistoryView.layerName) ?? "모든 종류").font(.system(size: 13, weight: page.layer == nil ? .regular : .semibold))
@@ -2156,6 +2197,10 @@ struct DesignEventRow: View {
     var toggleCheck: (() -> Void)?
     /// 화면 묶음 아래 줄. 이름과 경로는 묶음 머리가 보여 주므로 바뀐 내용과 시각만 둔다.
     var nested = false
+    /// 묶음 머리가 이미 단계를 보이면 끈다.
+    var showsPhase = true
+    /// 묶음 머리와 같은 시각이면 끈다.
+    var showsTime = true
     let select: () -> Void
     @StateObject private var hover = HoveredKey()
 
@@ -2201,13 +2246,19 @@ struct DesignEventRow: View {
         }
     }
 
+    /// 이력 줄은 요약이 모두 "제·개정 이력"이라 적힌 내용의 첫 줄을 보인다.
+    private var summary: String {
+        guard event.kind == .changelog, let note = event.note, !note.isEmpty else { return event.summary }
+        return DesignText.headline(note, limit: 60)
+    }
+
     private var nestedBody: some View {
         HStack(spacing: 6) {
-            DesignPhaseBadge(phase: event.phase)
-            Text(event.summary).font(.system(size: 13, weight: seen ? .regular : .medium)).lineLimit(1)
+            if showsPhase { DesignPhaseBadge(phase: event.phase) }
+            Text(summary).font(WL.body).lineLimit(1)
             Spacer(minLength: 4)
             progressText
-            Text(DesignFormat.time(event.detectedAt)).font(WL.number).foregroundStyle(WL.muted)
+            if showsTime { Text(DesignFormat.time(event.detectedAt)).font(WL.number).foregroundStyle(WL.muted) }
         }
     }
 
@@ -2215,7 +2266,7 @@ struct DesignEventRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(DesignFormat.title(event))
-                    .font(.system(size: 13.5, weight: seen ? .medium : .semibold)).lineLimit(1)
+                    .font(.system(size: 13, weight: seen ? .medium : .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(DesignFormat.time(event.detectedAt)).font(WL.number).foregroundStyle(WL.muted)
             }
@@ -2229,7 +2280,7 @@ struct DesignEventRow: View {
             }
             HStack(spacing: 6) {
                 DesignPhaseBadge(phase: event.phase)
-                Text(event.summary).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1)
+                Text(summary).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1)
                 Spacer(minLength: 0)
                 progressText
                 if hover.key == "row", let url = DesignFormat.link(event) {
@@ -2262,6 +2313,12 @@ struct DesignEventGroupRow: View {
     let toggleFold: () -> Void
     @StateObject private var hover = HoveredKey()
 
+    /// 묶음의 변경이 모두 같은 단계면 그 단계. 줄마다 같은 배지를 되풀이하지 않고 머리에 한 번만 단다.
+    static func sharedPhase(_ events: [DesignEvent]) -> DesignEvent.Phase? {
+        guard let phase = events.first?.phase, events.allSatisfy({ $0.phase == phase }) else { return nil }
+        return phase
+    }
+
     var body: some View {
         let first = events[0]
         let latest = events.map(\.detectedAt).max() ?? first.detectedAt
@@ -2283,7 +2340,7 @@ struct DesignEventGroupRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(WL.muted)
                             .rotationEffect(.degrees(folded ? 0 : 90))
-                        Text(DesignFormat.title(first)).font(.system(size: 13.5, weight: unseen ? .semibold : .medium)).lineLimit(1)
+                        Text(DesignFormat.title(first)).font(.system(size: 13, weight: unseen ? .semibold : .medium)).lineLimit(1)
                         Text("\(events.count)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(WL.muted)
                             .padding(.horizontal, 6).frame(height: 17)
@@ -2297,6 +2354,7 @@ struct DesignEventGroupRow: View {
                             Text(project).font(WL.meta).foregroundStyle(WL.text.opacity(0.75)).lineLimit(1).fixedSize()
                         }
                         Text(DesignFormat.subtitle(first)).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1)
+                        if let phase = Self.sharedPhase(events) { DesignPhaseBadge(phase: phase).fixedSize() }
                     }
                     .padding(.leading, 16)
                 }
@@ -2332,7 +2390,7 @@ struct DesignPhaseBadge: View {
         case .afterDone: return ("완료 후 변경", WL.accent)
         case .completed: return ("완료됨", WL.done)
         case .working: return ("작업 중", WL.quiet)
-        case .unmarked: return ("상태 모름", WL.waiting)
+        case .unmarked: return ("상태 모름", WL.quiet)
         case nil: return nil
         }
     }
@@ -2369,8 +2427,10 @@ private struct DesignEventDetail: View {
                 }
                 .padding(.horizontal, 32)
                 .padding(.top, 26).padding(.bottom, 84)
-                .frame(maxWidth: DesignHistoryView.detailMaxWidth + 64, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // 스크롤 칸이 잴 때와 놓을 때 높이가 달라지면 그만큼 빈 띠가 생긴다
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: DesignHistoryView.detailMaxWidth + 64, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -2466,7 +2526,7 @@ private struct DesignEventDetail: View {
             title
             breadcrumb
             HStack(spacing: 5) {
-                Image(systemName: "clock").font(.system(size: 11.5))
+                Image(systemName: "clock").font(.system(size: 12))
                 Text(DesignFormat.window(event))
                 Text("·")
                 ProjectSwatch(name: DesignSync.shared.projectName(event.fileKey), size: 7)
@@ -2613,9 +2673,12 @@ private struct DesignEventDetail: View {
                         // 넓으면 나란히 두어 한눈에 견주고, 좁으면 위아래로 쌓아 한 장씩 크게 본다
                         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                             : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                        let before = event.beforeFrameID ?? frame
                         layout {
-                            shot("이전", version: event.beforeVersion, frame: event.beforeFrameID ?? frame, marks: shown, maxHeight: wide ? 760 : 520)
-                            shot("이후", version: event.afterVersion, frame: frame, marks: shown, maxHeight: wide ? 760 : 520)
+                            shot("이전", version: event.beforeVersion, frame: before, marks: shown, maxHeight: wide ? 760 : 520,
+                                 beside: wide ? imageSize(frame, version: event.afterVersion) : nil)
+                            shot("이후", version: event.afterVersion, frame: frame, marks: shown, maxHeight: wide ? 760 : 520,
+                                 beside: wide ? imageSize(before, version: event.beforeVersion) : nil)
                         }
                     }
                 }
@@ -2645,8 +2708,14 @@ private struct DesignEventDetail: View {
         .frame(width: 168)
     }
 
-    /// 이미지는 제 비율대로 칸 너비에 맞춘다. 받기 전·실패는 고정 높이 자리로 둔다.
-    private func shot(_ label: String, version: String?, frame: String, marks: [DesignChangeTree.Item], maxHeight: CGFloat) -> some View {
+    private func imageSize(_ frame: String, version: String?) -> CGSize? {
+        guard let version, case .ready(let url) = images.state(fileKey: event.fileKey, nodeID: frame, version: version) else { return nil }
+        return images.image(url)?.size
+    }
+
+    /// 이미지는 제 비율대로 칸 너비에 맞춘다. 받기 전·실패는 옆 그림(`beside`)과 같은 크기, 없으면 고정 높이 자리로 둔다.
+    private func shot(_ label: String, version: String?, frame: String, marks: [DesignChangeTree.Item], maxHeight: CGFloat,
+                      beside: CGSize? = nil) -> some View {
         let state = version.flatMap { images.state(fileKey: event.fileKey, nodeID: frame, version: $0) }
         return VStack(alignment: .leading, spacing: 5) {
             Text(label).font(WL.label).foregroundStyle(.secondary)
@@ -2656,7 +2725,7 @@ private struct DesignEventDetail: View {
                         .overlay(ChangeMarks(items: marks, before: label == "이전", selected: $page.selectedChange))
                         .clipShape(RoundedRectangle(cornerRadius: WL.inner, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: WL.inner, style: .continuous).strokeBorder(WL.border, lineWidth: 1))
-                        .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .top)
+                        .fittedHeight(maxHeight, of: image.size)
                         .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
                         .tip("\(label) 화면 · 두 번 누르면 크게 엽니다")
                 } else {
@@ -2674,14 +2743,11 @@ private struct DesignEventDetail: View {
                             }
                             .padding(10)
                         } else {
-                            VStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text("피그마에서 그리는 중…").font(WL.caption).foregroundStyle(WL.muted)
-                            }
+                            LoadingNote("피그마에서 그리는 중")
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: min(maxHeight, 220))
+                    .modifier(PlaceholderSize(beside: beside, maxHeight: maxHeight))
                     .overlay(RoundedRectangle(cornerRadius: WL.inner, style: .continuous).strokeBorder(WL.border, lineWidth: 1))
                 }
             }
@@ -2763,7 +2829,7 @@ private struct DesignEventDetail: View {
 
     private func callout(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13.5)).foregroundStyle(WL.muted)
+            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(WL.muted)
             Text(text).font(WL.body).foregroundStyle(WL.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -2983,6 +3049,19 @@ enum DesignFormat {
 }
 
 /// 화면 아래 떠 있는 막대(뒤가 비치는 재질)의 단추.
+private struct PlaceholderSize: ViewModifier {
+    let beside: CGSize?
+    let maxHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        if let beside, beside.width > 0, beside.height > 0 {
+            Color.clear.aspectRatio(beside, contentMode: .fit).overlay(content).fittedHeight(maxHeight, of: beside)
+        } else {
+            content.frame(height: min(maxHeight, 220))
+        }
+    }
+}
+
 struct BarButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, icon }
     var kind: Kind = .secondary
@@ -2999,7 +3078,7 @@ private struct BarButtonBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: 13.5, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(kind == .primary ? Color.white.opacity(enabled ? 1 : 0.5) : WL.text.opacity(enabled ? 1 : 0.35))
             .padding(.horizontal, kind == .icon ? 10 : 14)
             .frame(minWidth: kind == .icon ? 34 : nil, minHeight: 34)
@@ -3009,7 +3088,7 @@ private struct BarButtonBody: View {
 
     private var fill: Color {
         switch kind {
-        case .primary: return WL.accent.opacity(configuration.isPressed ? 0.8 : 1)
+        case .primary: return WL.accentFill.opacity(configuration.isPressed ? 0.8 : 1)
         case .secondary: return Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07)
         case .icon: return Color.primary.opacity(configuration.isPressed ? 0.1 : 0)
         }

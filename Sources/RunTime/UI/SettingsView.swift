@@ -86,7 +86,6 @@ struct SettingsView: View {
             }
             .padding(.leading, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background([.workLog, .figma].contains(tab.selection) ? WL.canvas : Palette.groupedBackground)
         }
         .background(Palette.groupedBackground)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -261,7 +260,7 @@ struct SettingsView: View {
                 CharacterCanvas(character: settings.character, theme: settings.spriteTheme, date: context.date)
             }
             .frame(width: 92, height: 60)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.characterBackdrop))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.characterBackdrop))
             VStack(alignment: .leading, spacing: 3) {
                 Text(settings.character.name).font(.system(size: 17, weight: .semibold))
                 Text("토큰을 빨리 쓸수록 메뉴바에서 빨리 달립니다.").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -272,7 +271,7 @@ struct SettingsView: View {
                 .tip("러너 화면에서 고르거나 만들고 꾸밉니다")
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.groupedRow))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
     }
 
     // MARK: 사용량
@@ -450,7 +449,7 @@ struct SettingsView: View {
         case .live:
             let age = engine.official.map { Int(Date().timeIntervalSince($0.fetchedAt) / 60) } ?? 0
             return age < 1 ? "연동 중 · 방금 받음" : "연동 중 · \(age)분 전 받음"
-        case .waiting: return "받는 중…"
+        case .waiting: return "받는 중"
         case .stale(let reason): return "직전 값 사용 중 · \(reason)"
         case .failed(let reason): return "받지 못함 · \(reason)"
         case .disabled: return "꺼짐"
@@ -546,7 +545,7 @@ private struct DiagnosticsRows: View {
 /// 문제 기록 묶음의 상태. `@State`를 못 쓰는 이유는 HoverFlag 참고.
 final class DiagnosticsModel: ObservableObject {
     @Published private(set) var recent: [String] = []
-    /// 최근 기록 가운데 오늘 날짜로 시작하는 줄 수.
+    /// 오늘 적힌 기록 가운데 문제인 줄 수.
     @Published private(set) var today = 0
     @Published private(set) var copied = false
     @Published var reports = ProblemReporter.isOn { didSet { ProblemReporter.isOn = reports } }
@@ -568,7 +567,7 @@ final class DiagnosticsModel: ObservableObject {
             // 오늘 건수는 파일 전체에서 세고, 화면에 들고 있는 것은 마지막 50줄만
             let lines = Diagnostics.recent(.max)
             let prefix = Self.day.string(from: Date())
-            let today = lines.reversed().prefix { $0.hasPrefix(prefix) }.count
+            let today = lines.reversed().prefix { $0.hasPrefix(prefix) }.filter(Diagnostics.isProblem).count
             DispatchQueue.main.async {
                 self?.recent = Array(lines.suffix(50))
                 self?.today = today
@@ -608,10 +607,10 @@ private struct UpdateRows: View {
                             .frame(width: 70, height: 5)
                         Text("\(Int(progress.fraction * 100))%").foregroundStyle(.secondary).monospacedDigit()
                     } else {
-                        ProgressView().controlSize(.small)
+                        Spinner()
                     }
                 case .checking:
-                    ProgressView().controlSize(.small)
+                    Spinner()
                 case .unavailable:
                     EmptyView()
                 default:
@@ -642,11 +641,11 @@ private struct UpdateRows: View {
         switch updater.state {
         case .unavailable: return "설치한 앱에서만 확인"
         case .idle: return "매일 9시, 30분마다 확인"
-        case .checking: return "확인 중…"
+        case .checking: return "확인 중"
         case .upToDate: return "최신 버전"
         case .available(let count, _): return updater.blocked == nil ? "새 커밋 \(count)개" : "새 커밋 \(count)개 · 미룸"
         case .updating:
-            guard let progress = updater.progress else { return "설치하는 중…" }
+            guard let progress = updater.progress else { return "설치하는 중" }
             return progress.remaining.map { "\(progress.step) · \(UpdateProgressPanel.remainingText($0))" } ?? progress.step
         case .failed(let reason): return reason
         }
@@ -769,7 +768,7 @@ private struct PetMakerStorageSection: View {
             GroupedSection("저장 공간", footer: "지우면 다음에 펫을 만들 때 다시 받습니다. 만든 펫은 남습니다.") {
                 GroupedRow("펫 만들기 모델", icon: "externaldrive") {
                     HStack(spacing: 8) {
-                        Text(ByteCountFormatter.string(fromByteCount: factory.storageSize, countStyle: .file))
+                        Text(FileSize.text(factory.storageSize))
                             .foregroundStyle(.secondary).monospacedDigit()
                         Button("지우기") { factory.removeTools() }
                             .controlSize(.small)

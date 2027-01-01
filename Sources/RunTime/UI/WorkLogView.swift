@@ -195,17 +195,17 @@ struct WorkLogView: View {
             HStack(spacing: 6) {
                 Group {
                     if busy {
-                        ProgressView().controlSize(.small).scaleEffect(0.55)
+                        Spinner(size: 13)
                     } else {
                         Image(systemName: failed ? "exclamationmark.triangle.fill" : "arrow.clockwise")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(failed ? WL.waiting : WL.accent)
                     }
                 }
                 .frame(width: 14, height: 14)
                 if title { Text(busy ? "받는 중" : "새로고침").font(.system(size: 13, weight: .semibold)) }
                 if time, !busy, let last = lastRefresh {
-                    Text(WorkLogFormat.when(last)).font(.system(size: 12.5)).foregroundStyle(WL.quiet).monospacedDigit()
+                    Text(WorkLogFormat.when(last)).font(.system(size: 12)).foregroundStyle(WL.quiet).monospacedDigit()
                 }
             }
             .lineLimit(1)
@@ -307,7 +307,7 @@ struct WorkLogView: View {
         if !hidden.isEmpty {
             Button { page.showsHidden.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: page.showsHidden ? "eye.slash" : "eye").font(.system(size: 11.5))
+                    Image(systemName: page.showsHidden ? "eye.slash" : "eye").font(.system(size: 12))
                     Text(page.showsHidden ? "숨긴 프로젝트 가리기"
                          : "숨긴 프로젝트 \(Set(hidden.map(\.project)).count)개 · \(hidden.count)줄 보기")
                     Text("보고서에는 들어갑니다").foregroundStyle(WL.quiet)
@@ -330,7 +330,7 @@ struct WorkLogView: View {
         Callout {
             VStack(alignment: .leading, spacing: 10) {
                 Text(page.day == WorkDay.today() ? "오늘 적은 일이 아직 없습니다" : "이 날은 기록이 없습니다")
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                 Text(settings.captureEnabled
                      ? "머지한 MR과 머지 전 커밋은 10분마다 자동으로 들어옵니다. 회의처럼 git에 남지 않는 일만 아래에서 프로젝트를 골라 적으세요."
                      : "GitLab을 연결하면 머지한 MR과 커밋이 자동으로 들어옵니다. 지금은 프로젝트를 골라 직접 적거나 써 둔 보고서를 붙여 넣을 수 있습니다.")
@@ -374,7 +374,7 @@ struct WorkLogView: View {
                     HStack(spacing: 8) {
                         ProjectSwatch(name: project, size: 10)
                         Text(project).font(WL.section)
-                        Text("\(entries.count)").font(.system(size: 13.5)).foregroundStyle(WL.quiet).monospacedDigit()
+                        Text("\(entries.count)").font(.system(size: 13)).foregroundStyle(WL.quiet).monospacedDigit()
                     }
                 } trailing: {
                     projectMenu(project, isEmpty: entries.isEmpty)
@@ -428,7 +428,7 @@ struct WorkLogView: View {
     private func addField(_ project: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "plus")
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(WL.quiet)
                 .frame(width: 16)
             // 쓰던 글은 날짜마다 따로 둔다. 다른 날로 옮겨 Enter를 누르면 그날 줄로 들어가 버린다
@@ -464,7 +464,7 @@ struct WorkLogView: View {
                     ForEach(others, id: \.self) { name in
                         Button { page.openProjects.insert(name) } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "plus").font(.system(size: 11.5, weight: .medium)).foregroundStyle(WL.quiet)
+                                Image(systemName: "plus").font(.system(size: 12, weight: .medium)).foregroundStyle(WL.quiet)
                                 ProjectSwatch(name: name, size: 8)
                                 Text(name).foregroundStyle(WL.muted)
                             }
@@ -473,7 +473,7 @@ struct WorkLogView: View {
                     }
                     Button { page.newProject = ""; page.addingProject = true } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "plus").font(.system(size: 11.5, weight: .medium))
+                            Image(systemName: "plus").font(.system(size: 12, weight: .medium))
                             Text("새 프로젝트")
                         }
                         .foregroundStyle(WL.muted)
@@ -711,7 +711,7 @@ struct GhostTextButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 13.5))
+                .font(.system(size: 13))
                 .padding(.horizontal, 8)
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 4)
@@ -780,7 +780,7 @@ struct WorkLogImportSheet: View {
                     .font(.system(size: 13)).foregroundStyle(WL.muted).fixedSize(horizontal: false, vertical: true)
             }
             TextEditor(text: $page.importText)
-                .font(.system(size: 13.5))
+                .font(.system(size: 13))
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 6).fill(WL.callout))

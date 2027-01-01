@@ -129,11 +129,11 @@ struct MainWindowView: View {
         HStack(spacing: 0) {
             rail
             Rectangle().fill(WL.border).frame(width: 1)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { hint }
+            VStack(spacing: 0) {
+                hint
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-
         // 업무 일지의 "연동 설정"·"레드마인 연결" 단추는 이 창의 설정 화면 업무 일지 칸으로 간다
         .onReceive(workLogPage.$showsSettings.filter { $0 }) { _ in
             workLogPage.showsSettings = false
@@ -176,7 +176,7 @@ struct MainWindowView: View {
         if ProcessInfo.processInfo.environment["RUNTIME_NO_GUIDE_HINT"] == nil,
            let topic = GuideTopic.topic(for: navigator.page), topic.id != "usage",
            !guide.dismissed.contains(topic.id), !GuideSeen.has(topic.id), navigator.page != .guide {
-            GuideHint(topic: topic, show: {
+            GuideHint(show: {
                 GuideSeen.mark(topic.id)
                 guide.dismissed.insert(topic.id)
                 guide.selected = topic
@@ -185,8 +185,12 @@ struct MainWindowView: View {
                 GuideSeen.mark(topic.id)
                 guide.dismissed.insert(topic.id)
             })
-            .padding(.top, 10)
-            .transition(.opacity)
+            .id(topic.id)
+            .onDisappear {
+                // 한 번 보고 다른 화면으로 갔으면 다시 권하지 않는다. 사용법은 왼쪽 아래에 늘 있다
+                guard CommandLine.arguments.count == 1, ProcessInfo.processInfo.environment["RUNTIME_MENU_CHECK"] == nil else { return }
+                GuideSeen.mark(topic.id)
+            }
         }
     }
 
@@ -214,13 +218,13 @@ struct MainWindowView: View {
                     .font(.system(size: 17, weight: .regular))   // 굵기를 바꾸면 글리프 폭이 달라져 누를 때마다 위치가 흔들린다
                     .frame(width: 42, height: 30)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(on ? Color.accentColor.opacity(0.18) : .clear))
+                        .fill(on ? WL.selected : .clear))
                 Text(page.title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            .foregroundStyle(on ? WL.accent : Color.secondary)
             .frame(width: Self.railWidth - 6, height: 56)
             .contentShape(Rectangle())
         }
