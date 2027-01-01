@@ -767,16 +767,22 @@ private struct HostRow: View {
                 DayBadge(text: verdict.label, tint: verdict.level == .ok ? WL.done : verdict.level == .warning ? WL.waiting : Color.red)
                     .tip(verdict.detail)
             } else if let addresses = page.resolved[item.name] { resolution(addresses) }
-            HStack(spacing: 2) {
-                openButton
-                Button { copy() } label: { Image(systemName: "doc.on.doc") }
-                    .tip("‘\(item.ip) \(item.name)’ 복사")
-                    .accessibilityLabel("\(item.name) 복사")
-                Button { page.sheet = .edit(item) } label: { Image(systemName: "pencil") }
-                    .tip("고치기·지우기 (줄을 두 번 눌러도 됩니다)")
-                    .accessibilityLabel("\(item.name) 고치기·지우기")
+            // 단추 셋을 줄마다 미리 만들면 스크롤이 끊긴다. 처음 올릴 때 만들고, 연 메뉴가 사라지지 않게 그 뒤로는 둔다
+            Group {
+                if hover.seen {
+                    HStack(spacing: 2) {
+                        openButton
+                        Button { copy() } label: { Image(systemName: "doc.on.doc") }
+                            .tip("‘\(item.ip) \(item.name)’ 복사")
+                            .accessibilityLabel("\(item.name) 복사")
+                        Button { page.sheet = .edit(item) } label: { Image(systemName: "pencil") }
+                            .tip("고치기·지우기 (줄을 두 번 눌러도 됩니다)")
+                            .accessibilityLabel("\(item.name) 고치기·지우기")
+                    }
+                    .buttonStyle(GhostIconButtonStyle())
+                }
             }
-            .buttonStyle(GhostIconButtonStyle())
+            .frame(width: 76, height: 24, alignment: .trailing)
             .opacity(hover.on ? 1 : 0)
         }
         .padding(.leading, 6)

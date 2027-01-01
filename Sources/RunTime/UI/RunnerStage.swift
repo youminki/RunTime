@@ -133,6 +133,7 @@ struct RunnerStage: View {
         .background(WindowReader(found: attach))
         .onHover(perform: hover)
         .onAppear {
+            GameSound.shared.prepare()
             model.greet(display: display)
         }
         .onDisappear {

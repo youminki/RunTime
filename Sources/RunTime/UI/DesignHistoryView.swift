@@ -403,9 +403,9 @@ struct DesignHistoryView: View {
             : DesignTimeline.treeOrder(events).map(\.id.uuidString)
     }
 
-    private var stepIndex: Int? {
+    private func stepIndex(in order: [String]) -> Int? {
         let current = steppingScreens ? page.screen : page.selected?.uuidString
-        return current.flatMap { stepOrder.firstIndex(of: $0) }
+        return current.flatMap { order.firstIndex(of: $0) }
     }
 
     /// 목록 순서대로 앞뒤 화면이나 변경으로 넘긴다. 아무것도 고르지 않았으면 처음 것을 연다.
@@ -413,7 +413,7 @@ struct DesignHistoryView: View {
         let order = stepOrder
         guard !order.isEmpty else { return }
         // 고른 것이 목록에 없으면(찾기로 빠짐) 아래로만 첫 항목을 연다
-        guard let next = stepIndex.map({ $0 + delta }) ?? (delta > 0 ? 0 : nil) else { return }
+        guard let next = stepIndex(in: order).map({ $0 + delta }) ?? (delta > 0 ? 0 : nil) else { return }
         guard order.indices.contains(next) else { return }
         if steppingScreens {
             page.screen = order[next]
@@ -498,7 +498,7 @@ struct DesignHistoryView: View {
     @ViewBuilder private func itemBar(order: [String], stepping: Bool, screen: (fileKey: String, screen: ScreenSnapshot)?,
                                       event: DesignEvent?, acts: Bool, fit: BarFit) -> some View {
         if stepping {
-            let index = stepIndex
+            let index = stepIndex(in: order)
             Button { step(-1) } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(BarButtonStyle(kind: .icon))
                 .keyboardShortcut(page.searchFocused ? nil : KeyboardShortcut(.upArrow, modifiers: .option))
@@ -641,7 +641,7 @@ struct DesignHistoryView: View {
             VStack(spacing: 10) {
                 Image(systemName: "sidebar.squares.leading").font(.system(size: 28, weight: .light)).foregroundStyle(WL.muted)
                 // 목록이 비었으면 고를 것이 없으니 상세 자리만 알린다. 단축키 안내는 아래 막대에 있다
-                let listed = !stepOrder.isEmpty
+                let listed = steppingScreens ? screenScope?.screens.isEmpty == false : !events.isEmpty
                 Text(!listed ? "고른 변경이나 화면의 상세가 여기에 나옵니다"
                      : screenScope == nil ? "변경을 고르면 바뀐 내용이 여기에 나옵니다" : "변경이나 화면을 고르면 여기에 나옵니다")
                     .font(WL.body).foregroundStyle(WL.muted)
@@ -1049,15 +1049,6 @@ private struct DesignSidebar: View {
                                : "피그마 토큰을 넣은 뒤에 쓸 수 있습니다")
     }
 
-    /// 경로(묶음이면 그 아래 전부) 화면들의 상태. 모두 완료면 초록, 작업 중이 있으면 주황.
-    private func state(_ fileKey: String, _ path: String) -> ScreenState? {
-        let screens = sync.history.files[fileKey]?.screens.values.filter { DesignStatus.covers(path, $0.menuPath) } ?? []
-        guard !screens.isEmpty else { return nil }
-        let states = screens.map { sync.state(of: $0, in: fileKey) }
-        if states.allSatisfy({ $0 == .done }) { return .done }
-        return states.contains(.working) ? .working : .unknown
-    }
-
     private func alerting(_ fileKey: String, _ path: String) -> Bool {
         settings.sources.first { $0.fileKey == fileKey }?.alerts(path) == true
     }
@@ -1456,7 +1447,7 @@ private struct DesignSidebar: View {
             Button { page.scope = target } label: {
                 HStack(spacing: 7) {
                     // 묶음은 꺾쇠가 있어 상태 점을 빼고, 화면이 있는 메뉴에만 둔다
-                    if !parent && screens > 0 { statusDot(state(fileKey, node.path)) } else if !parent { Color.clear.frame(width: 6, height: 6) }
+                    if !parent && screens > 0 { statusDot(sync.menuState(node.path, in: fileKey)) } else if !parent { Color.clear.frame(width: 6, height: 6) }
                     // 지금 화면이 없는 줄은 이유를 붙인다: 지워진 화면이면 "삭제됨", 페이지 이력만 있으면 "이력"
                     (Text(node.name) + Text(screens == 0 ? "  " + emptyReason(fileKey, node.path) : "").font(WL.caption).foregroundColor(WL.faint))
                         .font(.system(size: 13, weight: .medium))

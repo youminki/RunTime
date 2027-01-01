@@ -732,6 +732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        HangWatch.window("사용량 창", open: true)
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
@@ -883,6 +884,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         closed.contentViewController = nil
         popover = nil
+        HangWatch.window("사용량 창", open: false)
         popoverFrameObservers.forEach(NotificationCenter.default.removeObserver)
         popoverFrameObservers = []
         anchorWindow?.orderOut(nil)
@@ -919,13 +921,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 앱 창을 열고 그 화면으로 간다. 이미 떠 있으면 지금 화면을 뒤로 가기 기록에 남기고 옮긴다.
     private func showMain(_ page: MainPage) {
         closePopover()
+        HangWatch.window("앱 창", open: true)
         MainActor.assumeIsolated { DesignSync.shared.windowOpened() }
         // 일감 창이 떠 있으면 다른 화면으로 옮겨도 가려 보이지 않는다
         if page != .redmine { RedmineStore.shared.selected = nil }
         let created = mainWindow == nil
-        let window = mainWindow ?? makeMainWindow()
         // 최소화한 창은 보이지 않아도 쓰던 중이라 기록을 지우지 않는다
-        if window.isVisible || window.isMiniaturized {
+        if let window = mainWindow, window.isVisible || window.isMiniaturized {
             if window.isMiniaturized { window.deminiaturize(nil) }
             navigator.go(page)
         } else {
@@ -933,6 +935,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             // 자정을 넘겨 다시 열어도 업무 일지가 어제에 머물지 않게
             workLogPage.resetToToday()
         }
+        // 화면을 정한 뒤에 창을 만든다. 먼저 만들면 지난번에 보던 화면까지 그린다
+        let window = mainWindow ?? makeMainWindow()
         if reopening {
             window.orderFront(nil)
             return
@@ -972,6 +976,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .first()
             .sink { [weak self] _ in
                 self?.mainWindow = nil
+                HangWatch.window("앱 창", open: false)
                 self?.mainToolbar = nil
                 MainActor.assumeIsolated { DesignSync.shared.windowClosed() }
             }

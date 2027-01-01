@@ -153,7 +153,7 @@ enum ProblemReporter {
         guard Bundle.main.infoDictionary?["RunTimeCommitSHA"] != nil, let url = URL(string: "v1/reports", relativeTo: serverURL)
         else { return done(-1) }
         let title = text.split(separator: "\n").first.map { String($0.prefix(60)) } ?? text
-        var body = payload(.screen, title, screen: userScreen, log: Diagnostics.report(usage: usage))
+        var body = payload(.screen, title, screen: userScreen, log: Diagnostics.report(usage: usage, stalls: false))
         body["detail"] = String(redact(text, lineLimit: nil).prefix(userTextLimit))
         post(body, extra: shots.isEmpty ? [:] : ["shots": shots.map { $0.base64EncodedString() }], to: url) { status in
             if retryable(status) {

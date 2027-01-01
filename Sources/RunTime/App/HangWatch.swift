@@ -6,6 +6,7 @@ import ReportCore
 /// 메인 스레드가 5초 넘게 응답하지 않으면 그때의 호출 순서를 떠 만든 사람에게 알린다.
 /// 앱이 멈추기만 하면 충돌 보고서가 남지 않아서, 따로 지켜보는 스레드가 1초마다 메인 스레드에 묻는다.
 /// 멈춘 채 강제로 꺼지면 떠 둔 것을 다음에 켤 때 보낸다.
+/// 창이 열려 있는 동안은 0.25초마다 물어, 1초 안팎의 짧은 멈춤도 `stalls.log`에 적는다. 이것은 보내지 않는다.
 enum HangWatch {
     /// 아직 서버가 받지 않은 멈춤들(id → 보고). 하나만 두면 보내는 사이 새로 멈춘 것을 덮거나 지운다.
     static let pendingKey = "hangReportsPending"
@@ -25,6 +26,14 @@ enum HangWatch {
     private static var launchedAt: UInt64 = 0
     /// 앱 창에 마지막으로 띄운 화면. `screenLock`으로 지킨다.
     private static var screen = "-"
+    /// 지금 열려 있는 창(앱 창, 팝오버). `screenLock`으로 지킨다.
+    private static var openWindows: Set<String> = []
+    /// 창이 열리면 1초 쉬던 감시를 바로 깨운다. 그러지 않으면 창을 처음 열 때의 멈춤을 놓친다.
+    private static let nudge = DispatchSemaphore(value: 0)
+    /// 점검에서 더 짧은 버벅임까지 볼 때 낮추는 기준(초).
+    private static let tuned = ProcessInfo.processInfo.environment["RUNTIME_STALL_SECONDS"].flatMap(Double.init)
+    private static let stallThreshold = tuned ?? StallReport.threshold
+    private static let closeInterval = tuned == nil ? 0.25 : 0.03
     private static let screenLock = NSLock()
 
     /// 앱 창 화면이 바뀔 때 메인 스레드에서 부른다.
@@ -32,14 +41,25 @@ enum HangWatch {
         screenLock.lock(); screen = name; screenLock.unlock()
     }
 
+    /// 창을 만들기 전과 닫은 뒤에 메인 스레드에서 부른다.
+    static func window(_ name: String, open: Bool) {
+        screenLock.lock()
+        if open { openWindows.insert(name) } else { openWindows.remove(name) }
+        screenLock.unlock()
+        if open, started { nudge.signal() }
+    }
+
+    /// 개발 실행은 만든 사람에게 보내지 않는다. 기록 폴더를 따로 준 점검에서는 짧은 멈춤만 적는다.
+    private static let reports = Bundle.main.infoDictionary?["RunTimeCommitSHA"] != nil
+
     /// 메인 스레드에서 부른다.
     static func start() {
-        guard Bundle.main.infoDictionary?["RunTimeCommitSHA"] != nil, !started else { return }
+        guard reports || ProcessInfo.processInfo.environment["RUNTIME_LOG_DIR"] != nil, !started else { return }
         started = true
         launchedAt = now()
         // mach_thread_self()와 달리 포트 참조를 늘리지 않는다
         mainThread = pthread_mach_thread_np(pthread_self())
-        sendPending()
+        if reports { sendPending() }
         let thread = Thread { watch() }
         thread.name = "dev.runtime.hang-watch"
         thread.qualityOfService = .userInitiated
@@ -70,14 +90,26 @@ enum HangWatch {
         var report: HangReport?
         var savedAt: UInt64 = 0
         var woke = now()
+        var traces: [[UInt]] = []
+        var stalledScreen = "-"
         while true {
-            Thread.sleep(forTimeInterval: 1)
+            screenLock.lock(); let windows = openWindows; screenLock.unlock()
+            _ = nudge.wait(timeout: .now() + (windows.isEmpty ? 1 : closeInterval))
             // 디버거·App Nap으로 이 스레드도 함께 섰다 풀렸으면 그동안을 멈춤으로 세지 않는다
             let last = woke
             woke = now()
-            if woke - last > 3_000_000_000 { askedAt = woke; continue }
+            if woke - last > 3_000_000_000 { askedAt = woke; traces = []; continue }
             lock.lock(); let answer = answeredAt; lock.unlock()
             let seconds = { (end: UInt64) in Double(end > askedAt ? end - askedAt : 0) / 1e9 }
+            if let answer {
+                let length = seconds(answer)
+                if length >= stallThreshold, !traces.isEmpty { recordStall(traces, seconds: length, screen: stalledScreen) }
+                traces = []
+            } else if !windows.isEmpty, seconds(woke) >= closeInterval * 0.8, traces.count < 40 {
+                // 돌아온 뒤에는 이미 다음 화면으로 옮겼을 수 있어 멈춰 있는 동안 읽는다
+                screenLock.lock(); stalledScreen = windows.contains("앱 창") ? screen : windows.first ?? "-"; screenLock.unlock()
+                traces.append(capture(limit: 256))
+            }
             switch HangReport.step(waited: seconds(woke), answered: answer.map(seconds), sampled: sampled, threshold: threshold) {
             case .wait:
                 // 멈춘 채 꺼지면 마지막으로 적은 시간이 남는다
@@ -90,7 +122,7 @@ enum HangWatch {
                 }
             case .sample:
                 sampled = true
-                guard ProblemReporter.isOn else { break }
+                guard reports, ProblemReporter.isOn else { break }
                 report = sample(seconds: seconds(woke))
                 if let report {
                     lock.lock(); thisRun.insert(report.id); lock.unlock()
@@ -171,8 +203,8 @@ enum HangWatch {
     /// 메인 스레드를 잠깐 세워 호출 순서를 뜬다. 세운 동안 메모리를 잡으면 메인 스레드가 쥔 malloc 잠금에 걸려
     /// 앱 전체가 굳으므로, 버퍼는 세우기 전에 잡고 세운 동안에는 레지스터와 스택만 읽는다.
     /// 세운 동안에는 전역 값도 읽지 않게(접근 검사가 메모리를 잡을 수 있다) 스레드 포트를 미리 꺼내 둔다.
-    static func sample(seconds: Double) -> HangReport? {
-        var addresses = [UInt](repeating: 0, count: maxFrames)
+    private static func capture(limit: Int) -> [UInt] {
+        var addresses = [UInt](repeating: 0, count: limit)
         let thread = mainThread
         let count = addresses.withUnsafeMutableBufferPointer { buffer -> Int in
             guard thread_suspend(thread) == KERN_SUCCESS else { return 0 }
@@ -180,14 +212,39 @@ enum HangWatch {
             thread_resume(thread)
             return count
         }
-        guard count > 0 else { return nil }
+        return Array(addresses.prefix(count))
+    }
+
+    private static func frames(_ addresses: [UInt]) -> [CrashReport.Frame] {
         let image = AppImage.shared
-        var frames = addresses.prefix(count).enumerated().map { image.frame($0.element, returnAddress: $0.offset > 0) }
+        var frames = addresses.enumerated().map { image.frame($0.element, returnAddress: $0.offset > 0) }
         // lr이 이미 돌아온 자리(같은 함수 안)를 가리키면 같은 함수가 두 줄로 나와 하나를 뺀다
         if frames.count > 1, frames[0].inApp == frames[1].inApp, frames[0].image == frames[1].image,
            frames[0].symbol != nil, frames[0].symbol == frames[1].symbol {
             frames.remove(at: 1)
         }
+        return frames
+    }
+
+    /// 적은 때와 글. 같은 자리의 같은 멈춤이 되풀이되면 10분에 한 번만 적는다. 감시 스레드 전용.
+    private static var stalled: [String: UInt64] = [:]
+
+    private static func recordStall(_ traces: [[UInt]], seconds: Double, screen shown: String) {
+        let samples = traces.filter { !$0.isEmpty }.map(frames)
+        // 저장 창·알림 창이 사람을 기다린 것은 멈춤이 아니다
+        guard !samples.isEmpty, !samples.contains(where: HangReport.isWaitingForUser) else { return }
+        let key = shown + StallReport.line(screen: "", seconds: 0, samples: [samples[samples.count / 2]], system: nil)
+        let at = now()
+        if let last = stalled[key], at - last < 600_000_000_000 { return }
+        stalled[key] = at
+        Diagnostics.recordStall(StallReport.line(screen: shown, seconds: seconds, samples: samples, system: snapshot().last))
+    }
+
+    static func sample(seconds: Double) -> HangReport? {
+        let addresses = capture(limit: maxFrames)
+        guard !addresses.isEmpty else { return nil }
+        let image = AppImage.shared
+        let frames = frames(addresses)
         guard !HangReport.isWaitingForUser(frames) else { return nil }
         let info = Bundle.main.infoDictionary ?? [:]
         return HangReport(seconds: seconds, ended: false, frames: frames, base: Int(bitPattern: image.base), uuid: image.uuid,
@@ -303,6 +360,35 @@ enum HangWatch {
         previewBusy(until: Date().addingTimeInterval(1.5))
         done.wait()
         return result
+    }
+
+    /// 메인 스레드를 일부러 붙잡아, 창이 열려 있을 때 1초 안팎의 멈춤만 적히는지 본다 (`--stall-check`).
+    @MainActor static func check() async {
+        func stall(_ seconds: Double) async -> Int {
+            let before = Diagnostics.recent(.max, from: Diagnostics.stallURL).count
+            previewBusy(until: Date().addingTimeInterval(seconds))
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            return Diagnostics.recent(.max, from: Diagnostics.stallURL).count - before
+        }
+        var failed = 0
+        func check(_ name: String, _ ok: Bool) { print((ok ? "통과  " : "실패  ") + name); if !ok { failed += 1 } }
+        start()
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        check("창이 없으면 적지 않는다", await stall(1.3) == 0)
+        note(screen: "점검")
+        window("앱 창", open: true)
+        check("창을 열자마자 1.3초 멈추면 적는다", await stall(1.3) == 1)
+        let line = Diagnostics.recent(1, from: Diagnostics.stallURL).first ?? ""
+        print("      " + line)
+        check("화면과 붙잡은 함수가 적힌다", line.contains("점검 1.") && line.contains("previewBusy"))
+        check("같은 자리는 10분에 한 번만 적는다", await stall(1.3) == 0)
+        note(screen: "다른 화면")
+        check("0.4초는 적지 않는다", await stall(0.4) == 0)
+        window("앱 창", open: false)
+        check("창을 닫으면 적지 않는다", await stall(1.3) == 0)
+        check("보내는 진단에는 들지 않는다", !Diagnostics.report(stalls: false).contains("previewBusy") && Diagnostics.report().contains("previewBusy"))
+        print(failed == 0 ? "짧은 멈춤 점검 모두 통과" : "짧은 멈춤 점검 실패 \(failed)건")
+        exit(failed == 0 ? 0 : 1)
     }
 
     @inline(never)

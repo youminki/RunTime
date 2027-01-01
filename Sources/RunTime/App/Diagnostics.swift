@@ -30,8 +30,17 @@ enum Diagnostics {
     /// queue 전용.
     private static var repeats = RepeatFilter()
 
+    /// 창을 쓰다 잠깐 멈춘 일. `events.log`는 문제 보고에 덧붙어 나가므로 이 Mac에만 두는 파일을 따로 쓴다.
+    static let stallURL = directory.appendingPathComponent("stalls.log")
+
+    static func recordStall(_ message: String) { append("\(stamp.string(from: Date())) \(message)\n", to: stallURL) }
+
     private static func write(_ area: String, _ message: String) {
         let line = "\(stamp.string(from: Date())) [\(area)] \(message.replacingOccurrences(of: "\n", with: " "))\n"
+        append(line, to: logURL) { DispatchQueue.main.async { NotificationCenter.default.post(name: recorded, object: nil) } }
+    }
+
+    private static func append(_ line: String, to logURL: URL, done: @escaping () -> Void = {}) {
         queue.async {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             if let handle = try? FileHandle(forWritingTo: logURL) {
@@ -47,15 +56,15 @@ enum Diagnostics {
             } else {
                 try? line.write(to: logURL, atomically: true, encoding: .utf8)
             }
-            DispatchQueue.main.async { NotificationCenter.default.post(name: recorded, object: nil) }
+            done()
         }
     }
 
     static let recorded = Notification.Name("RunTimeDiagnosticsRecorded")
 
     /// 최근 기록 (오래된 것부터).
-    static func recent(_ count: Int) -> [String] {
-        guard let text = try? String(contentsOf: logURL, encoding: .utf8) else { return [] }
+    static func recent(_ count: Int, from url: URL = logURL) -> [String] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return Array(text.components(separatedBy: "\n").filter { !$0.isEmpty }.suffix(count))
     }
 
@@ -98,8 +107,8 @@ enum Diagnostics {
         return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
     }()
 
-    /// 붙여 넣어 물어볼 수 있는 진단 요약. 이 Mac의 빌드·화면 구성·상태와 최근 기록.
-    static func report(updater: AppUpdater = .shared, usage: String? = nil) -> String {
+    /// 붙여 넣어 물어볼 수 있는 진단 요약. 이 Mac의 빌드·화면 구성·상태와 최근 기록. 서버로 보낼 때는 `stalls`를 끈다.
+    static func report(updater: AppUpdater = .shared, usage: String? = nil, stalls includesStalls: Bool = true) -> String {
         let info = Bundle.main.infoDictionary ?? [:]
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var lines = ["RunTime 진단 \(stamp.string(from: Date()))"]
@@ -118,6 +127,11 @@ enum Diagnostics {
         let recent = recent(40)
         lines.append("최근 기록 (\(recent.count)):")
         lines.append(contentsOf: recent.isEmpty ? ["  없음"] : recent.map { "  " + $0 })
+        let stalls = includesStalls ? Self.recent(10, from: stallURL) : []
+        if !stalls.isEmpty {
+            lines.append("짧은 멈춤 (\(stalls.count)):")
+            lines.append(contentsOf: stalls.map { "  " + $0 })
+        }
         if let failure = (try? String(contentsOf: AppUpdater.logURL, encoding: .utf8)).flatMap({ AppUpdater.failureReason(inLog: $0) }) {
             lines.append("마지막 설치 로그의 오류 줄: \(failure)")
         }

@@ -414,7 +414,9 @@ Claude Code는 macOS에서 OAuth 토큰을 키체인 항목 `Claude Code-credent
 | `--report-preview [screen \| crash [파일.ips] \| hang]` | 만든 사람에게 보낼 때의 본문을 보내지 않고 찍음. `screen`은 화면 오류 본문, `crash`는 그 충돌 보고서(없으면 아직 알리지 않은 가장 최근 충돌)의 본문, `hang`은 메인 스레드를 1.5초 붙잡고 뜬 멈춤 본문 |
 | `--design-qa <파일 키> <메뉴 경로> <폴더> [notoken \| hide \| verify]` | 디자인 화면을 기록 사본(`RUNTIME_DESIGN_HISTORY`)으로 띄워, 메뉴만 가져오기·대기열·반영·날짜 비교를 앱 함수 그대로 돌리고 피그마 요청 수·사본 파일·스냅숏으로 확인 (`RUNTIME_NO_KEYCHAIN`·`RUNTIME_FIGMA_TOKEN`으로 토큰) |
 | `--hosts-check` | 켜진 호스트마다 주소 풀이, 443·80 포트, 웹 응답, 인증서를 앱 코드 그대로 보고 판정을 찍음 (`RUNTIME_HOSTS`로 다른 파일) |
-| `--diagnose` | 이 Mac의 빌드, macOS, 화면 구성, 업데이트 상태, 최근 문제 기록(`~/Library/Logs/RunTime/events.log`)을 찍음 |
+| `--diagnose` | 이 Mac의 빌드, macOS, 화면 구성, 업데이트 상태, 최근 문제 기록(`~/Library/Logs/RunTime/events.log`), 창을 쓰다 1초 안팎으로 멈춘 자리(`stalls.log`, 보내지 않음)를 찍음 |
+| `RUNTIME_LOG_DIR=<빈 폴더> … --stall-check` | 메인 스레드를 일부러 붙잡아 짧은 멈춤이 적히는지, 창이 없거나 짧으면 안 적히는지 봄 |
+| `RUNTIME_LOG_DIR=<폴더> RUNTIME_STALL_SECONDS=0.15` | 그 폴더의 `stalls.log`에 0.15초 넘게 멈춘 자리까지 적음. 메뉴 점검과 함께 써서 버벅이는 화면을 찾음 |
 | `--ui-shots <폴더>` | 팝오버, 앱 창 화면, 업무 일지를 실제 데이터로 찍어 PNG로 저장 (`RUNTIME_SHOTS=main-,worklog-day`처럼 이름 앞부분으로 고를 수 있음) |
 | `--guide-clips <폴더> [장면,...]` | 사용법 영상 프레임을 예시 데이터로 만들기. 보통 `scripts/make-guide-gifs.sh`가 부르고 mp4와 README GIF까지 만듦 |
 | `--guide-check` | 사용법 영상 8개를 앱이 찾아 재생 준비까지 되는지, 단계 시각이 맞는지 점검 |

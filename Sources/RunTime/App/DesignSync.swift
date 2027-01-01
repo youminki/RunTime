@@ -154,6 +154,7 @@ final class DesignSync: ObservableObject {
         didSet {
             cachedMenus = nil
             eventIndex = nil
+            menuStates = [:]
         }
     }
     /// 화면은 마우스만 지나가도 다시 그려져, 기록 전체를 훑는 값은 기록이 바뀔 때만 다시 만든다.
@@ -1039,6 +1040,17 @@ final class DesignSync: ObservableObject {
 
     func state(of screen: ScreenSnapshot, in fileKey: String) -> ScreenState {
         DesignStatus.state(of: screen, rules: rules(for: fileKey))
+    }
+
+    /// 사이드바가 마우스만 지나가도 줄마다 묻는다. 기록이나 상태 규칙이 바뀔 때만 다시 센다.
+    private var menuStates: [String: (rules: DesignStatusRules, states: [String: ScreenState])] = [:]
+
+    func menuState(_ path: String, in fileKey: String) -> ScreenState? {
+        let rules = rules(for: fileKey)
+        if let known = menuStates[fileKey], known.rules == rules { return known.states[path] }
+        let states = DesignStatus.byPath(history.files[fileKey]?.screens.values.map { $0 } ?? [], rules: rules)
+        menuStates[fileKey] = (rules, states)
+        return states[path]
     }
 
     /// 경로(묶음이면 그 아래 전부)의 알림을 켜고 끈다. 아래 경로에 따로 켠 것은 묶음에 합친다.

@@ -37,6 +37,21 @@ public enum DesignStatus {
         return found
     }
 
+    /// 경로마다 그 아래 화면을 모두 합친 상태. 모두 완료면 완료, 작업 중이 하나라도 있으면 작업 중이다.
+    public static func byPath<S: Sequence>(_ screens: S, rules: DesignStatusRules) -> [String: ScreenState] where S.Element == ScreenSnapshot {
+        var found: [String: Set<ScreenState>] = [:]
+        for screen in screens {
+            let state = state(of: screen, rules: rules), path = screen.menuPath
+            found[path, default: []].insert(state)
+            var from = path.startIndex
+            while let cut = path.range(of: " > ", range: from..<path.endIndex) {
+                found[String(path[..<cut.lowerBound]), default: []].insert(state)
+                from = cut.upperBound
+            }
+        }
+        return found.mapValues { $0 == [.done] ? .done : $0.contains(.working) ? .working : .unknown }
+    }
+
     /// 경로에 걸린 직접 정한 상태. 가장 긴(가장 구체적인) 경로가 이긴다.
     static func override(for path: String, in overrides: [String: Bool]) -> Bool? {
         overrides.filter { !$0.key.hasPrefix("screen:") && covers($0.key, path) }

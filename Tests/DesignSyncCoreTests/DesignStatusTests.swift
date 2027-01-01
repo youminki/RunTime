@@ -15,6 +15,22 @@ import Testing
         #expect(DesignStatus.state(of: screen("상품 > 목록", section: "[작업 중/보류] 상품"), rules: rules) == .working)
     }
 
+    /// 한꺼번에 센 상태가 경로마다 아래 화면을 걸러 모은 것과 같다.
+    @Test func statesByPathMatchFilteringEachPath() {
+        let screens = [
+            screen("상품", section: "[완료] 상품"), screen("상품 > 목록", section: "[완료] 상품"),
+            screen("상품 > 목록 > 등록", section: "[수정중] 상품"), screen("상품 > 통계", section: "상품"),
+            screen("상품 관리자", section: "[완료] 관리자"), screen("주문 > 목록", section: "[완료] 주문"),
+        ]
+        let rules = DesignStatusRules(overrides: ["주문": false])
+        let states = DesignStatus.byPath(screens, rules: rules)
+        for path in ["상품", "상품 > 목록", "상품 > 목록 > 등록", "상품 > 통계", "상품 관리자", "주문", "주문 > 목록", "없는 메뉴"] {
+            let found = screens.filter { DesignStatus.covers(path, $0.menuPath) }.map { DesignStatus.state(of: $0, rules: rules) }
+            let expected: ScreenState? = found.isEmpty ? nil : found.allSatisfy { $0 == .done } ? .done : found.contains(.working) ? .working : .unknown
+            #expect(states[path] == expected, "\(path)")
+        }
+    }
+
     /// 한 섹션에 상태가 둘 이상 섞인 실제 꼴을 지어낸 메뉴로 옮겼다.
     @Test func mixedSectionPicksTheSegmentThatMatchesTheScreen() {
         let rules = DesignStatusRules()

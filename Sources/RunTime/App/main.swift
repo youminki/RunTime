@@ -709,6 +709,12 @@ if let index = CommandLine.arguments.firstIndex(of: "--design-compare") {
     MainActor.assumeIsolated { DesignCheck.compare(args) }
     RunLoop.main.run()
 }
+// 짧은 멈춤 기록: 메인 스레드를 일부러 붙잡아 적히는지 본다. 실제 기록에 섞이지 않게 `RUNTIME_LOG_DIR`이 있어야 돈다
+if CommandLine.arguments.contains("--stall-check") {
+    guard ProcessInfo.processInfo.environment["RUNTIME_LOG_DIR"] != nil else { print("RUNTIME_LOG_DIR로 빈 폴더를 주세요"); exit(1) }
+    Task { @MainActor in await HangWatch.check() }
+    RunLoop.main.run()
+}
 // 문제 보고 미리 보기: 만든 사람에게 보낼 때의 본문을 보내지 않고 찍는다. `--report-preview screen`은 화면 오류 본문,
 // `--report-preview crash [충돌 보고서.ips]`는 그 충돌(없으면 아직 알리지 않은 가장 최근 충돌)의 본문,
 // `--report-preview hang`은 메인 스레드를 1.5초 붙잡고 뜬 호출 순서로 만든 멈춤 본문
