@@ -11,7 +11,8 @@ public final class JSONLWatcher {
 
     private var offsets: [String: UInt64] = [:]   // 파일 경로 → 읽은 바이트 수
     /// 한 번에 읽는 양. 기록 파일은 100MB를 넘기도 해, 통째로 읽으면 켤 때 그만큼 메모리를 잡았다 놓는다.
-    var chunkSize = 8 * 1024 * 1024
+    /// 8MB면 켠 뒤에도 조각난 채 남는 메모리가 60MB쯤 더 많고, 읽는 시간은 같다.
+    var chunkSize = 256 * 1024
     /// 마지막 scan에서 새로 읽은 줄 가운데 한도에 막힌 기록. 켠 직후 첫 scan에는 지난 기록도 들어 있다.
     public private(set) var limitHits: [LimitHit] = []
     private let fileManager = FileManager.default
