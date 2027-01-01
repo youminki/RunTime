@@ -448,8 +448,8 @@ final class PetFactory: ObservableObject {
                     }
                     self.lastMade = Made(pet: pet, description: description, references: references, folder: folder)
                     self.state = .done(self.guessing
-                        ? "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 러너로 골랐습니다. 원작과 다르면 참고 그림을 넣고 다시 그려 보세요"
-                        : "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 러너로 골랐습니다")
+                        ? "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 메뉴바 펫으로 골랐습니다. 원작과 다르면 참고 그림을 넣고 다시 그려 보세요"
+                        : "'\(pet.name)'\(Josa.of(pet.name, .eul)) 그려 메뉴바 펫으로 골랐습니다")
                 case .failure(let error):
                     self.state = .failed(error.localizedDescription)
                     ProblemReporter.screen("펫 만들기", "그린 펫을 가져오지 못함", detail: "오류: \(error)")

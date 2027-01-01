@@ -133,12 +133,12 @@ enum GuideClips {
             content: mainWindow(.hosts, engine: engine),
             steps: [
                 // 왼쪽 묶음 스위치로 Stg를 통째로 켠다
-                ClipStep(step: 0, camera: cam(73, 120, width: 560), target: CGRect(x: 84, y: 262, width: 215, height: 36), cursor: CGPoint(x: 105, y: 280), click: true,
+                ClipStep(step: 0, camera: cam(73, 60, width: 560), target: CGRect(x: 84, y: 203, width: 215, height: 36), cursor: CGPoint(x: 105, y: 221), click: true,
                          action: {
                              if let stg = HostsStore.shared.draft.sections.first(where: { $0.title == "Stg" }) { HostsStore.shared.draft.setEnabled(stg.items, true) }
                          }),
                 // 묶음 이름 옆 서버 주소를 눌러 Dev 묶음을 이 맥(127.0.0.1)으로 옮긴다
-                ClipStep(step: 1, camera: cam(310, 110, width: 600), target: CGRect(x: 374, y: 194, width: 108, height: 26), cursor: CGPoint(x: 428, y: 207), click: true,
+                ClipStep(step: 1, camera: cam(310, 40, width: 600), target: CGRect(x: 374, y: 80, width: 108, height: 26), cursor: CGPoint(x: 428, y: 93), click: true,
                          action: {
                              if let dev = HostsStore.shared.draft.sections.first(where: { $0.title == "Dev" }) {
                                  HostsStore.shared.draft.replaceIP(in: dev.items, from: "10.0.1.20", to: "127.0.0.1")
@@ -153,12 +153,12 @@ enum GuideClips {
             content: mainWindow(.ports, engine: engine),
             steps: [
                 // 포트 번호를 눌러 브라우저로 연다
-                ClipStep(step: 0, camera: cam(170, 140, width: 980), target: CGRect(x: 960, y: 313, width: 66, height: 28), cursor: CGPoint(x: 992, y: 327), click: true),
+                ClipStep(step: 0, camera: cam(170, 0, width: 980), target: CGRect(x: 960, y: 213, width: 66, height: 28), cursor: CGPoint(x: 992, y: 227), click: true),
                 // admin-web을 종료한다
-                ClipStep(step: 1, camera: cam(170, 140, width: 980), target: CGRect(x: 1054, y: 200, width: 54, height: 34), cursor: CGPoint(x: 1080, y: 217), click: true,
+                ClipStep(step: 1, camera: cam(170, 0, width: 980), target: CGRect(x: 1054, y: 101, width: 54, height: 34), cursor: CGPoint(x: 1080, y: 118), click: true,
                          action: { PortsStore.shared.rehearse { $0.removeAll { $0.primaryPort == 3000 } } }),
                 // shop-web을 다른 포트로 다시 시작한다 (⋯ 메뉴의 항목이라 결과만 보인다)
-                ClipStep(step: 2, camera: cam(170, 140, width: 980), target: CGRect(x: 1106, y: 259, width: 30, height: 30), cursor: CGPoint(x: 1121, y: 273), click: true,
+                ClipStep(step: 2, camera: cam(170, 0, width: 980), target: CGRect(x: 1106, y: 160, width: 30, height: 30), cursor: CGPoint(x: 1121, y: 174), click: true,
                          action: { PortsStore.shared.rehearseMove(from: 5173, to: 5174) }, hold: 2.2),
             ])
 
@@ -234,7 +234,7 @@ enum GuideClips {
                 ClipStep(step: 0, camera: cam(230, 18, width: 900), target: CGRect(x: 704, y: 466, width: 118, height: 108), cursor: CGPoint(x: 763, y: 520), click: true,
                          action: { runnerEngine.settings.customRunnerID = nil; runnerEngine.settings.select(.dino) }),
                 ClipStep(step: 1, camera: cam(97, 385), target: CGRect(x: 108, y: 455, width: 296, height: 60), cursor: CGPoint(x: 255, y: 485), hold: 2.4),
-                ClipStep(step: 2, camera: cam(640, 250), target: CGRect(x: 920, y: 345, width: 156, height: 32), cursor: CGPoint(x: 997, y: 360), hold: 2.4),
+                ClipStep(step: 2, camera: cam(640, 250), target: CGRect(x: 1066, y: 345, width: 152, height: 32), cursor: CGPoint(x: 1142, y: 360), hold: 2.4),
                 ClipStep(step: 3, camera: cam(97, 250), target: CGRect(x: 268, y: 344, width: 168, height: 34), cursor: CGPoint(x: 352, y: 360), hold: 2.4),
             ])
 

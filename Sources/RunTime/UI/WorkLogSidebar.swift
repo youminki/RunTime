@@ -509,7 +509,7 @@ struct ProjectPeriodEditor: View {
 
     private func row(_ label: String, empty: String, on: Binding<Bool>, date: Binding<Date>) -> some View {
         HStack(spacing: 8) {
-            Toggle(label, isOn: on).toggleStyle(.checkbox).frame(width: 60, alignment: .leading)
+            Toggle(label, isOn: on).appToggle(.checkbox).frame(width: 60, alignment: .leading)
             if on.wrappedValue {
                 DatePicker("", selection: date, displayedComponents: .date).labelsHidden().datePickerStyle(.field)
             } else {

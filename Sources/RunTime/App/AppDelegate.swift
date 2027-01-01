@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var anchorWindow: NSWindow?
     /// 팝오버 창이 커지거나 움직일 때 윗변을 붙이는 관찰자.
     private var popoverFrameObservers: [NSObjectProtocol] = []
+    private var outsideClickMonitors: [Any] = []
+    private var closedByOutsideClick: TimeInterval = 0
     private var terminateSource: DispatchSourceSignal?
     private var reopening = false
 
@@ -445,7 +447,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showQuickMenu()
-        } else {
+        } else if ProcessInfo.processInfo.systemUptime - closedByOutsideClick > 0.3 {
+            // 모니터마다 있는 펫을 누른 것도 바깥 클릭으로 올 수 있다. 그 클릭으로 방금 닫았으면 다시 열지 않는다
             togglePopover()
         }
     }
@@ -454,19 +457,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showQuickMenu() {
         closePopover()
         let menu = NSMenu()
-        func add(_ title: String, action: @escaping () -> Void) {
+        func add(_ title: String, shortcut: String = "", action: @escaping () -> Void) {
             let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = MenuAction(action)
+            Self.show(shortcut: shortcut, on: item)
             menu.addItem(item)
         }
         let line = Self.tooltip(session: engine.sessionGauge, weekly: engine.weeklyGauge)
         menu.addItem(withTitle: line, action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(.separator())
-        // 앱 창의 아이콘 막대와 같은 묶음 순서로 둔다: 사용량, 업무 기록, 개발 도구, 러너
-        add("사용량 보기") { [weak self] in self?.togglePopover() }
-        add("새로고침") { [weak self] in self?.engine.refreshNow(forceOfficial: true) }
+        // 이름과 순서를 앱 창의 아이콘 막대와 같게 둔다
+        add("사용량") { [weak self] in self?.togglePopover() }
         addAccountMenu(to: menu)
+        menu.addItem(.separator())
+        add("펫") { [weak self] in self?.showMain(.runners) }
+        add(DesktopPet.shared.isShown ? "펫 넣기" : "펫 꺼내기") { DesktopPet.shared.toggle() }
         menu.addItem(.separator())
         add("업무 일지") { [weak self] in self?.openWorkLog() }
         add("업무 한 줄 적기") {
@@ -475,10 +481,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         add("레드마인") { [weak self] in self?.showMain(.redmine) }
         menu.addItem(.separator())
         let unseenDesign = MainActor.assumeIsolated { DesignSync.shared.unseenCount }
-        add(unseenDesign > 0 ? "피그마 변경 (\(unseenDesign))" : "피그마 변경") { [weak self] in self?.showMain(.design) }
+        add(unseenDesign > 0 ? "피그마 (새 변경 \(unseenDesign)건)" : "피그마") { [weak self] in self?.showMain(.design) }
         addHostsMenu(to: menu)
         addPortsMenu(to: menu)
         menu.addItem(.separator())
+        if Clipboard.shared.enabled {
+            add("클립보드", shortcut: Clipboard.shared.hotKeyLabel) { Clipboard.shared.toggleBar() }
+        } else {
+            add("클립보드 켜기…") { [weak self] in self?.openSettings(tab: .clipboard) }
+        }
         if WindowLayout.shared.enabled {
             // 따로 둔 메뉴바 아이콘의 메뉴와 같은 것을 하나 더 만든다 (한 메뉴는 한 자리에만 붙는다)
             let windows = WindowMenu()
@@ -489,19 +500,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             parent.representedObject = windows
             menu.addItem(parent)
         }
-        if Clipboard.shared.enabled {
-            add("클립보드 기록 (\(Clipboard.shared.hotKeyLabel))") { Clipboard.shared.toggleBar() }
-        } else {
-            add("클립보드 기록 켜기…") { [weak self] in self?.openSettings(tab: .clipboard) }
-        }
-        add("러너와 게임") { [weak self] in self?.showMain(.runners) }
-        add(DesktopPet.shared.isShown ? "펫 넣기" : "펫 꺼내기 (화면에서 돌아다니기)") { DesktopPet.shared.toggle() }
         menu.addItem(.separator())
         add("설정…") { [weak self] in self?.openSettings() }
-        add("업데이트 확인") { [weak self] in
-            AppUpdater.shared.check()
-            self?.openSettings(tab: .general)
-        }
+        add("사용법") { [weak self] in self?.showMain(.guide) }
         add("문제 보내기…") { [weak self] in
             ProblemReportWindow.shared.show(usage: self.map { "\($0.engine.officialStatus)" } ?? "")
         }
@@ -511,6 +512,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+    }
+
+    /// `⇧⌘V` 같은 조합을 메뉴 오른쪽 단축키 자리에 보인다. 글자 하나로 끝나지 않는 키(스페이스, F1)는 제목 뒤에 붙인다.
+    static func show(shortcut: String, on item: NSMenuItem) {
+        let symbols: [Character: NSEvent.ModifierFlags] = ["⌃": .control, "⌥": .option, "⇧": .shift, "⌘": .command]
+        let key = shortcut.drop { symbols[$0] != nil }
+        guard key.count == 1 else {
+            if !shortcut.isEmpty { item.title += " (\(shortcut))" }
+            return
+        }
+        item.keyEquivalent = key.lowercased()
+        item.keyEquivalentModifierMask = NSEvent.ModifierFlags(shortcut.compactMap { symbols[$0] })
     }
 
     /// Claude 계정이 둘 이상이면 고를 수 있는 하위 메뉴. 하나뿐이면 늘리는 법을 설정에서 보여 준다.
@@ -767,6 +780,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         Self.makeOpaque(popover)
         pinTop(of: popover, below: anchor)
         self.popover = popover
+        watchOutsideClicks()
+    }
+
+    /// 앱이 앞에 나오지 않은 채 뜨는 창이라 macOS가 바깥 클릭을 놓칠 때가 있다. 다른 앱과 이 앱의 다른 창을 누른 것을 직접 받아 닫는다.
+    private func watchOutsideClicks() {
+        stopWatchingOutsideClicks()
+        // 왼쪽 단추는 뗄 때 본다. 누를 때 닫으면 Finder에서 그림을 끌어다 놓을 수 없다
+        let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            guard let self, self.popover?.contentViewController?.view.window?.frame.contains(NSEvent.mouseLocation) != true else { return }
+            self.closeByOutsideClick()
+        }
+        let inside = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            if let self, self.isOutsidePopover(event.window) { self.closeByOutsideClick() }
+            return event
+        }
+        outsideClickMonitors = [outside, inside].compactMap { $0 }
+    }
+
+    private func closeByOutsideClick() {
+        // 펫 그림을 고르는 파일 창은 팝오버에서 이어지는 일이다
+        guard NSApp.modalWindow == nil else { return }
+        closedByOutsideClick = ProcessInfo.processInfo.systemUptime
+        closePopover()
+    }
+
+    private func stopWatchingOutsideClicks() {
+        outsideClickMonitors.forEach(NSEvent.removeMonitor)
+        outsideClickMonitors = []
+    }
+
+    /// 팝오버와 거기서 뜬 창(메뉴, 풍선 도움말), 메뉴바 펫이 아닌 창인지.
+    private func isOutsidePopover(_ window: NSWindow?) -> Bool {
+        guard let window, let own = popover?.contentViewController?.view.window, window !== statusItem.button?.window else { return false }
+        return !sequence(first: window, next: \.parent).contains { $0 === own } && window.level < .popUpMenu
     }
 
     /// 어떤 macOS에서는 띄운 뒤 내용이 커지면 팝오버가 아래 끝을 두고 위로 자라 메뉴바 위로 잘린다.
@@ -871,10 +918,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// 팝오버 안의 단추(동료 고르기 등)를 누르는 순간 바깥을 누른 것으로 잘못 보고 닫히지 않게 한다.
-    /// 그 클릭으로 다른 창(Petdex 찾기, 파일 창)이 앞으로 나왔으면 평소처럼 닫는다.
+    /// 그 클릭으로 다른 창(Petdex 찾기)이 앞으로 나왔으면 평소처럼 닫는다. 파일 창은 고른 그림을 이 팝오버가 받으므로 열어 둔다.
+    /// 다른 앱을 누른 것은 currentEvent에 오지 않아 지난 클릭이 남아 있으니, 방금 일어난 클릭만 본다.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard !closingPopover, let window = popover.contentViewController?.view.window,
+        guard !closingPopover else { return true }
+        guard NSApp.modalWindow == nil else { return false }
+        // 끌어다 놓는 중일 수 있어 단추를 뗄 때 closeByOutsideClick이 닫는다
+        guard NSEvent.pressedMouseButtons & 1 == 0 else { return false }
+        guard let window = popover.contentViewController?.view.window,
               let event = NSApp.currentEvent, event.window === window,
+              ProcessInfo.processInfo.systemUptime - event.timestamp < 0.3,
               [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type) else { return true }
         return NSApp.keyWindow != nil && NSApp.keyWindow !== window
     }
@@ -884,6 +937,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         closed.contentViewController = nil
         popover = nil
+        stopWatchingOutsideClicks()
         HangWatch.window("사용량 창", open: false)
         popoverFrameObservers.forEach(NotificationCenter.default.removeObserver)
         popoverFrameObservers = []
@@ -907,7 +961,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             RunnerImport.choose(settings: engine.settings) { message, isError in
                 guard isError else { return }
                 let alert = NSAlert()
-                alert.messageText = "러너를 만들지 못했습니다"
+                alert.messageText = "펫을 만들지 못했습니다"
                 alert.informativeText = message
                 alert.runModal()
             }

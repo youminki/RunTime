@@ -126,7 +126,7 @@ struct ToggleRow: View {
 
     var body: some View {
         GroupedRow(title, icon: icon) {
-            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.green)
+            Toggle(title, isOn: $isOn).appToggle(.switch).labelsHidden().controlSize(.small)
                 .accessibilityLabel(title)
         }
     }

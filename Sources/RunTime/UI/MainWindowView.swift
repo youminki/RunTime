@@ -16,7 +16,7 @@ enum MainPage: String, CaseIterable {
     var title: String {
         switch self {
         case .usage: return "사용량"
-        case .runners: return "러너"
+        case .runners: return "펫"
         case .workLog: return "업무 일지"
         case .design: return "피그마"
         case .hosts: return "호스트"
@@ -30,7 +30,7 @@ enum MainPage: String, CaseIterable {
     var icon: String {
         switch self {
         case .usage: return "gauge.medium"
-        case .runners: return "hare"
+        case .runners: return "pawprint"
         case .workLog: return "checklist"
         case .design: return "paintpalette"
         case .hosts: return "network"
@@ -44,7 +44,7 @@ enum MainPage: String, CaseIterable {
     var detail: String {
         switch self {
         case .usage: return "세션·주간 사용률, 최근 30분, 날짜별 토큰과 비용"
-        case .runners: return "게임, 러너 고르기, 꾸미기"
+        case .runners: return "펫 고르기와 만들기, 꾸미기, 게임"
         case .workLog: return "업무 일지와 일일·주간 보고, 레드마인 보내기"
         case .design: return "피그마 화면설계서의 메뉴·화면별 변경 기록"
         case .hosts: return "/etc/hosts 묶음별 켜기·끄기, 정리, 직전 판 되돌리기"

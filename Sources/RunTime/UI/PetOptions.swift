@@ -140,10 +140,6 @@ private struct OptionsView: View {
     let close: () -> Void
 
     private static let sizes: [(String, CGFloat)] = [("작게", 0.7), ("보통", 1.0), ("크게", 1.4), ("아주 크게", 2.0)]
-    private static let pages: [(String, String, MainPage)] = [
-        ("사용량", "chart.bar.fill", .usage), ("펫 꾸미기", "pawprint.fill", .runners), ("업무 일지", "list.bullet.rectangle", .workLog),
-        ("레드마인", "checklist", .redmine), ("피그마", "paintpalette", .design), ("설정", "gearshape", .settings),
-    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -179,7 +175,7 @@ private struct OptionsView: View {
                     }
                 }
             }
-            section("오늘 일일보고") {
+            section("오늘 일일 보고") {
                 HStack(spacing: 6) {
                     ForEach(DailyReportBubble.Kind.allCases, id: \.self) { kind in
                         tile(kind.name, icon: kind == .plan ? "sunrise" : "sunset") { report(kind) }
@@ -188,7 +184,7 @@ private struct OptionsView: View {
             }
             section("바로 가기") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                    ForEach(Self.pages, id: \.2) { title, icon, target in tile(title, icon: icon) { page(target) } }
+                    ForEach(MainPage.allCases, id: \.self) { target in tile(target.title, icon: target.icon) { page(target) } }
                 }
             }
             HStack {

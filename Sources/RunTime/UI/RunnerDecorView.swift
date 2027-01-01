@@ -53,7 +53,7 @@ struct RunnerDecorView: View {
     }
 
     private var hintText: String {
-        if filter.companion { return "고른 펫이 러너 뒤를 따라 달립니다. 다시 누르면 혼자 달립니다." }
+        if filter.companion { return "고른 펫이 지금 펫 뒤를 따라 달립니다. 다시 누르면 혼자 달립니다." }
         if filter.kind == .aura { return "서 있어도 펫 둘레를 늘 감돕니다. 무대와 꺼낸 펫에서 보입니다. 다시 누르면 뗍니다." }
         return filter.kind == .track ? "누르면 무대 배경이 바뀝니다. 고른 배경을 다시 누르면 기본 배경으로 돌아갑니다."
             : "고른 것을 다시 누르면 뗍니다. 달릴 때와 게임에서 보입니다."

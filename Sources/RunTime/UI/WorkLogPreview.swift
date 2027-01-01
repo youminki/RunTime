@@ -80,7 +80,7 @@ struct WorkLogPreview: View {
 
     private var reportTitle: String {
         switch page.mode {
-        case .day: return "일일보고"
+        case .day: return "일일 보고"
         case .week: return "주간 보고"
         case .month: return "월간 보고"
         case .project: return "프로젝트 요약"
@@ -234,7 +234,7 @@ struct WorkLogPreview: View {
                     Toggle("끝나지 않은 일을 [차주 계획]으로", isOn: $settings.weeklyPlan)
                 }
             }
-            .toggleStyle(.checkbox)
+            .appToggle(.checkbox)
             .font(WL.meta)
             VStack(spacing: 8) {
                 Button {
@@ -546,7 +546,7 @@ struct WorkLogPreview: View {
                 Text(all ? "모두 고름" : "\(updates.count)건 가운데 \(chosen)건 고름")
                     .font(WL.meta).monospacedDigit()
             }
-            .toggleStyle(.checkbox)
+            .appToggle(.checkbox)
             Spacer()
         }
         .padding(.leading, 12)
@@ -728,7 +728,7 @@ struct WorkLogPreview: View {
                         if on { page.redmineSkipped.remove(update.issue) } else { page.redmineSkipped.insert(update.issue) }
                     }
                 ))
-                .toggleStyle(.checkbox)
+                .appToggle(.checkbox)
                 .labelsHidden()
                 .tip(chosen ? "이번에 보내지 않기" : "이번에 보내기")
                 IssueLabel(issue: update.issue)
@@ -1055,7 +1055,7 @@ struct WorkLogPreview: View {
                             page.noteChosen.insert(update.issue)
                         }
                     ))
-                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    .appToggle(.switch).controlSize(.mini).labelsHidden()
                     .tip(noNote ? "댓글도 함께 보내기" : "댓글은 빼고 진척률·상태·날짜만 보내기")
                 }
                 if update.needsNote, !noNote {
@@ -1130,7 +1130,7 @@ struct WorkLogPreview: View {
                                     if on { page.redmineNoScreens.remove(update.issue) } else { page.redmineNoScreens.insert(update.issue) }
                                 }
                             ))
-                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                            .appToggle(.switch).controlSize(.mini).labelsHidden()
                             .tip(off ? "화면을 함께 올리기" : "이번에는 화면 없이 댓글만 보내기")
                         }
                     }
@@ -1199,7 +1199,7 @@ struct WorkLogPreview: View {
                         .font(WL.caption).foregroundStyle(group.included ? .secondary : WL.faint).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .toggleStyle(.checkbox).controlSize(.small)
+                .appToggle(.checkbox).controlSize(.small)
                 .tip(group.included ? "이 화면은 빼고 보내기" : "이 화면도 붙여 보내기")
                 Spacer(minLength: 4)
                 if group.unsure {

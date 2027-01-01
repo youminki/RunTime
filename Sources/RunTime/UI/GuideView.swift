@@ -68,7 +68,7 @@ struct GuideTopic: Identifiable, Hashable {
             tips: ["메뉴바의 펫을 누르면 이 창이 열립니다.", "사용률이 --로 보이면 공식 값을 못 받은 것입니다. 이유는 창 맨 아래에 나옵니다."],
             target: .page(.usage), openTitle: "사용량 열기"),
         GuideTopic(
-            id: "runners", group: "Claude", title: "펫과 게임", icon: "hare",
+            id: "runners", group: "Claude", title: "펫", icon: "pawprint",
             summary: "메뉴바에서 달리는 펫을 고르고, 직접 만들고, 꾸밉니다.",
             steps: [
                 GuideStep(title: "펫 고르기", detail: "‘내 펫’에서 마음에 드는 펫을 누르면 바로 바뀝니다."),
@@ -76,7 +76,7 @@ struct GuideTopic: Identifiable, Hashable {
                 GuideStep(title: "Petdex에서 받기", detail: "이미 만들어진 펫 5천여 종 가운데 골라 받을 수 있습니다."),
                 GuideStep(title: "꾸미기와 게임", detail: "‘꾸미기’에서 배경과 꼬리를 바꾸고, 오른쪽 위 ‘달리기’·‘비행’으로 게임을 합니다."),
             ],
-            tips: ["‘화면에 펫 꺼내기’를 누르면 펫이 화면 가장자리를 돌아다닙니다.", "펫 만들기는 처음에 그림 모델(약 5GB)을 한 번 받습니다."],
+            tips: ["창 오른쪽 위 ‘펫 꺼내기’를 누르면 펫이 화면 가장자리를 돌아다닙니다.", "펫 만들기는 처음에 그림 모델(약 5GB)을 한 번 받습니다."],
             target: .page(.runners), openTitle: "펫 화면 열기"),
         GuideTopic(
             id: "workLog", group: "업무", title: "업무 일지", icon: "checklist",
@@ -86,7 +86,7 @@ struct GuideTopic: Identifiable, Hashable {
                 GuideStep(title: "진행 상태 바꾸기", detail: "줄 왼쪽 동그라미를 눌러서 완료나 진행률로 바꿉니다."),
                 GuideStep(title: "보고 글 복사하기", detail: "오른쪽 복사 단추를 누르면 보고 글이 복사됩니다. 메신저에 붙여 넣으면 끝입니다."),
             ],
-            tips: ["다른 앱을 쓰다가 한 줄만 적고 싶으면 펫을 오른쪽 클릭해서 ‘업무 한 줄 적기’를 누릅니다.", "위쪽 ‘주간’, ‘월간’ 탭에서 같은 기록으로 주간·월간 보고를 만듭니다."],
+            tips: ["다른 앱을 쓰다가 한 줄만 적고 싶으면 메뉴바의 펫을 오른쪽 클릭해서 ‘업무 한 줄 적기’를 누릅니다.", "위쪽 ‘주간’, ‘월간’ 탭에서 같은 기록으로 주간·월간 보고를 만듭니다."],
             target: .page(.workLog), openTitle: "업무 일지 열기"),
         GuideTopic(
             id: "redmine", group: "업무", title: "레드마인 연결", icon: "list.bullet.rectangle.portrait",
@@ -100,7 +100,7 @@ struct GuideTopic: Identifiable, Hashable {
             tips: ["연결하면 왼쪽 막대의 ‘레드마인’에서 일감을 보고 고칩니다.", "키는 이 Mac의 키체인에만 저장하고, 그 레드마인에만 보냅니다."],
             target: .settings(.workLog), openTitle: "레드마인 설정 열기"),
         GuideTopic(
-            id: "figma", group: "업무", title: "피그마 연결", icon: "paintpalette",
+            id: "figma", group: "개발", title: "피그마 연결", icon: "paintpalette",
             summary: "화면설계서에서 어느 화면이 언제 바뀌었는지 날짜별로 모아 줍니다.",
             steps: [
                 GuideStep(title: "설정에서 피그마 열기", detail: "설정 > 연동 > 피그마 칸으로 갑니다."),
@@ -111,7 +111,7 @@ struct GuideTopic: Identifiable, Hashable {
             tips: ["마크업할 메뉴가 정해져 있으면 그 메뉴만 가져오는 게 빠릅니다.", "‘Claude 문구’ 단추는 바뀐 내용을 Claude Code에 붙여 넣을 글로 복사해 줍니다."],
             target: .settings(.figma), openTitle: "피그마 설정 열기"),
         GuideTopic(
-            id: "hosts", group: "도구", title: "호스트", icon: "network",
+            id: "hosts", group: "개발", title: "호스트", icon: "network",
             summary: "로컬·개발·스테이징 서버 주소(/etc/hosts)를 스위치로 켜고 끕니다.",
             steps: [
                 GuideStep(title: "스위치로 켜고 끄기", detail: "왼쪽 묶음 스위치로 Local·Dev·Stg를 통째로, 오른쪽 줄 스위치로 하나씩 켜고 끕니다. 끄면 줄 앞에 #만 붙어 언제든 다시 켤 수 있습니다."),
@@ -121,7 +121,7 @@ struct GuideTopic: Identifiable, Hashable {
             tips: ["‘추가’(⌘N)에 메신저에서 받은 hosts 줄이나 shop.local.test, 브라우저 주소만 붙여 넣어도 됩니다. 이름만 적으면 127.0.0.1로 넣습니다.", "‘접속 확인’은 켜 둔 주소가 실제로 열리는지 알려 줍니다.", "잘못 저장했으면 왼쪽 아래 ‘마지막 저장 전으로’로 되돌립니다."],
             target: .page(.hosts), openTitle: "호스트 열기"),
         GuideTopic(
-            id: "ports", group: "도구", title: "포트", icon: "server.rack",
+            id: "ports", group: "개발", title: "포트", icon: "server.rack",
             summary: "열린 로컬 포트를 보고, 명령어 없이 개발 서버를 끄거나 다른 포트로 다시 띄웁니다.",
             steps: [
                 GuideStep(title: "열린 서버 보기", detail: "‘개발 서버’에 node·vite·python과 DB가 프로젝트 폴더 이름으로 나옵니다. 포트 번호(:5173)를 누르면 브라우저로 엽니다."),
@@ -256,10 +256,7 @@ struct GuideView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("사용법").font(.system(size: 17, weight: .bold)).padding(.horizontal, 10).padding(.bottom, 2)
-            Text("메뉴를 고르면 영상으로 보여 드립니다").font(.system(size: 11)).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.bottom, 10)
-            ForEach(["Claude", "업무", "도구"], id: \.self) { group in
+            ForEach(["Claude", "업무", "개발", "도구"], id: \.self) { group in
                 Text(group).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
                 ForEach(GuideTopic.all.filter { $0.group == group }) { topic in row(topic) }

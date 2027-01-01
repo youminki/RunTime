@@ -198,7 +198,7 @@ final class WorkLogPage: ObservableObject {
         var icon: String {
             switch self {
             case .gitlab: return "arrow.triangle.merge"
-            case .redmine: return "paperplane.fill"
+            case .redmine: return "list.bullet.rectangle.portrait.fill"
             case .teams: return "bubble.left.and.bubble.right.fill"
             }
         }

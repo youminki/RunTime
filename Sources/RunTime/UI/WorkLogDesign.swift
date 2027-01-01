@@ -450,6 +450,13 @@ struct PageTabs<Value: Hashable>: View {
 
 /// 페이지 머리: 큰 제목, 그 아래 요약 한 줄, 오른쪽에 이 페이지에서 바로 할 일.
 /// 속성 표를 두면 제목과 같은 말(날짜·기간)이 되풀이되고 목록이 화면 아래로 밀려, 요약은 한 줄로 끝낸다.
+extension View {
+    /// 스위치와 체크 상자를 앱의 채운 단추와 같은 색으로. 두지 않으면 시스템 강조색을 따라 화면 안에 색이 섞인다.
+    func appToggle<Style: ToggleStyle>(_ style: Style) -> some View {
+        toggleStyle(style).tint(WL.accentFill)
+    }
+}
+
 struct PageHeading<Meta: View, Accessory: View>: View {
     let title: String
     let meta: Meta

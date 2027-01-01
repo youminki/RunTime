@@ -269,7 +269,7 @@ struct PopoverView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .tip(page.showsRunners ? "사용량으로 돌아가기" : "러너 바꾸기·꾸미기")
+            .tip(page.showsRunners ? "사용량으로 돌아가기" : "펫 바꾸기·꾸미기")
             }
             Spacer(minLength: 8)
         }
@@ -343,7 +343,7 @@ struct PopoverView: View {
         }
     }
 
-    /// 자주 찾는 두 가지: Petdex에서 펫 받기, 펫을 화면에 꺼내기. 창에서는 글과 함께 크게, 팝오버에서는 짧게 둔다.
+    /// Petdex에서 펫 받기, 펫을 화면에 꺼내기. 창에서는 꺼내기 단추가 도구 막대에 늘 있어 여기 두지 않는다.
     private var petActions: some View {
         let height: CGFloat = windowed ? 30 : 24
         let size: CGFloat = windowed ? 13 : 12
@@ -353,13 +353,15 @@ struct PopoverView: View {
             }
             .buttonStyle(GameButtonStyle(height: height, fontSize: size))
             .tip("petdex.dev에 올라온 펫 수천 개 중에서 골라 받습니다")
-            Button { DesktopPet.shared.toggle() } label: {
-                Label(settings.desktopPet ? "펫 넣기" : (windowed ? "화면에 펫 꺼내기" : "꺼내기"),
-                      systemImage: settings.desktopPet ? "tray.and.arrow.down.fill" : "macwindow.on.rectangle")
+            if !windowed {
+                Button { DesktopPet.shared.toggle() } label: {
+                    Label(settings.desktopPet ? "펫 넣기" : "펫 꺼내기",
+                          systemImage: settings.desktopPet ? "tray.and.arrow.down.fill" : "macwindow.on.rectangle")
+                }
+                .buttonStyle(GameButtonStyle(height: height, fontSize: size))
+                .tip(settings.desktopPet ? "화면에 꺼내 둔 펫을 넣습니다"
+                     : "펫이 화면 가장자리를 돌아다닙니다. 끌어다 놓으면 그 자리에 머물고, 오른쪽 클릭하면 크기를 바꾸거나 앱 화면으로 바로 갑니다")
             }
-            .buttonStyle(GameButtonStyle(height: height, fontSize: size))
-            .tip(settings.desktopPet ? "화면에 꺼내 둔 펫을 넣습니다"
-                 : "펫이 화면 가장자리를 돌아다닙니다. 끌어다 놓으면 그 자리에 머물고, 오른쪽 클릭하면 크기를 바꾸거나 앱 화면으로 바로 갑니다")
         }
         .fixedSize()
     }
@@ -597,7 +599,7 @@ struct PopoverView: View {
             Spacer(minLength: 8)
             if let openAsWindow {
                 Button(action: openAsWindow) { Image(systemName: "macwindow") }
-                    .tip("앱 창에서 열기: 날짜별 사용량, 러너, 업무 일지, 디자인을 한 창에서 오갑니다")
+                    .tip("앱 창에서 열기: 날짜별 사용량, 펫, 업무 일지, 피그마를 한 창에서 오갑니다")
                     .accessibilityLabel("창으로 보기")
             }
             Button(action: openWorkLog) { Image(systemName: "checklist") }
@@ -679,7 +681,7 @@ final class PopoverPage: ObservableObject {
 
         var title: String {
             switch self {
-            case .pets: "펫"
+            case .pets: "고르기"
             case .decor: "꾸미기"
             }
         }

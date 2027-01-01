@@ -93,7 +93,7 @@ struct WorkLogSettingsView: View {
     private var gitlab: some View {
         VStack(spacing: 0) {
             SettingRow("자동으로 가져오기", "10분마다, 업무 일지를 열 때마다 가져옵니다.") {
-                Toggle("", isOn: $settings.captureEnabled).toggleStyle(.switch).labelsHidden()
+                Toggle("", isOn: $settings.captureEnabled).appToggle(.switch).labelsHidden()
             }
             SettingRow("GitLab 주소", WorkLogSync.glabInstalled ? "glab에 로그인한 회사 GitLab입니다." : "glab이 없습니다. 터미널에서 brew install glab 뒤 glab auth login",
                        detailTint: WorkLogSync.glabInstalled ? nil : WL.waiting) {
@@ -234,11 +234,11 @@ struct WorkLogSettingsView: View {
                         Toggle("", isOn: Binding(get: { settings.redmineHTML }, set: {
                             UserDefaults.standard.set(false, forKey: "workLog.redmineHTMLAuto")
                             settings.redmineHTML = $0
-                        })).toggleStyle(.switch).labelsHidden()
+                        })).appToggle(.switch).labelsHidden()
                     }
                 }
                 SettingRow("상태·날짜도 맞추기", "할일 일감은 일지 상태에 맞춰 진행·완료로 옮기고, 비어 있는 시작일·완료 기한은 일지 날짜로 채웁니다. 테스트·반려 같은 다른 상태는 그대로 둡니다.") {
-                    Toggle("", isOn: $settings.syncIssueFields).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $settings.syncIssueFields).appToggle(.switch).labelsHidden()
                         .onChange(of: settings.syncIssueFields) { if $0 { sync.loadStatuses() } }
                 }
                 if settings.syncIssueFields {
@@ -267,7 +267,7 @@ struct WorkLogSettingsView: View {
                     .frame(width: 110)
                 }
                 SettingRow("MR 화면 붙이기", "MR 본문이나 AI 검증 댓글에 수정 전·후 그림이 있으면 레드마인에 첨부하고 댓글 끝에 붙입니다. 카드마다 끌 수도 있습니다.") {
-                    Toggle("", isOn: $settings.attachScreens).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $settings.attachScreens).appToggle(.switch).labelsHidden()
                 }
             }
         }
@@ -361,15 +361,15 @@ struct WorkLogSettingsView: View {
                         if settings.teamsAutoPaste && !linker.accessibility {
                             Button("권한 주기") { TeamsOpener.requestPermission() }.buttonStyle(NotionButtonStyle(kind: .primary))
                         }
-                        Toggle("", isOn: $settings.teamsAutoPaste).toggleStyle(.switch).labelsHidden()
+                        Toggle("", isOn: $settings.teamsAutoPaste).appToggle(.switch).labelsHidden()
                     }
                 }
                 SettingRow("붙여 넣고 바로 보내기", "Enter까지 누르고 입력 칸이 비었는지로 나갔는지 확인합니다. 끄면 붙여 넣은 글을 보고 직접 보냅니다.") {
-                    Toggle("", isOn: $settings.teamsAutoSend).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $settings.teamsAutoSend).appToggle(.switch).labelsHidden()
                         .disabled(!settings.teamsAutoPaste || !linker.accessibility)
                 }
                 SettingRow("보낸 뒤 쓰던 앱으로 돌아가기", "팀즈가 1초쯤 앞에 나왔다가 보내고 나면 원래 창으로 돌아갑니다. 붙여넣기만 했을 때는 팀즈에 남습니다.") {
-                    Toggle("", isOn: $settings.teamsReturn).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $settings.teamsReturn).appToggle(.switch).labelsHidden()
                         .disabled(!settings.teamsAutoSend || !settings.teamsAutoPaste || !linker.accessibility)
                 }
             }

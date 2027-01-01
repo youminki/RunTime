@@ -119,7 +119,7 @@ struct HostsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, WL.gutter)
-            .padding(.top, 20)
+            .padding(.top, 16)
             Divider().overlay(WL.border)
             HStack(spacing: 0) {
                 sidebar(keys: keys, current: current)
@@ -205,12 +205,11 @@ struct HostsView: View {
 
     // MARK: 머리
 
+    /// 찾기와 거르기는 고른 묶음이 아니라 모든 묶음에 걸려 묶음 목록보다 위에 둔다.
     private var heading: some View {
         let items = store.sections.flatMap(\.items)
-        return PageHeading("호스트") {
-            Tally(title: "켜짐", value: items.filter(\.enabled).count, tint: WL.done)
-            Tally(title: "꺼짐", value: items.filter { !$0.enabled }.count, tint: WL.quiet)
-        } accessory: {
+        return HStack(spacing: 10) {
+            toolbar
             HStack(spacing: 8) {
                 Button { page.probe(items) } label: {
                     Label(page.probing.map { "확인 중 \($0.done)/\($0.total)" } ?? "접속 확인", systemImage: "antenna.radiowaves.left.and.right")
@@ -223,7 +222,9 @@ struct HostsView: View {
                     .disabled(!store.canEdit)
                     .tip("호스트 추가 (⌘N). 메신저·위키에서 받은 여러 줄을 그대로 붙여 넣어도 됩니다")
             }
+            .fixedSize()
         }
+        .padding(.bottom, 16)
     }
 
     /// 파일을 못 읽었거나 밖에서 바뀐 것. 고치기 전에 꼭 알아야 해 맨 위에 둔다.
@@ -413,7 +414,7 @@ struct HostsView: View {
                         sidebarRow(selected: current?.id == section.id && !finding, action: { page.selected = key }) {
                             // 하나라도 켜져 있으면 켜짐으로 보이고, 누르면 묶음 전체를 끈다. 모두 꺼져 있으면 모두 켠다
                             Toggle("", isOn: Binding(get: { on > 0 }, set: { store.draft.setEnabled(fullSection(section).items, $0) }))
-                                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                                .appToggle(.switch).controlSize(.mini).labelsHidden()
                                 .disabled(!store.canEdit)
                                 .frame(width: 30)
                                 .tip(on > 0 ? "이 묶음을 모두 끕니다" : "이 묶음을 모두 켭니다")
@@ -467,7 +468,7 @@ struct HostsView: View {
                     Spacer(minLength: 4)
                     // 취소하면 실제 상태로 되돌아가 스위치가 제자리로 돌아온다
                     Toggle("", isOn: Binding(get: { store.passwordless }, set: { _ in togglePasswordless() }))
-                        .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        .appToggle(.switch).controlSize(.mini).labelsHidden()
                         .disabled(store.saving)
                         .accessibilityLabel("암호 없이 저장")
                 }
@@ -518,9 +519,6 @@ struct HostsView: View {
         let searching = !page.search.trimmingCharacters(in: .whitespaces).isEmpty
         let rowIssues = issuesByItem
         return VStack(spacing: 0) {
-            toolbar
-                .padding(.horizontal, 24).padding(.vertical, 12)
-            Divider().overlay(WL.border)
             SlimScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let current, !searching { detailHeader(current) }
@@ -741,7 +739,7 @@ private struct HostRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Toggle("", isOn: Binding(get: { item.enabled }, set: { store.draft.setEnabled(item, $0) }))
-                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                .appToggle(.switch).controlSize(.mini).labelsHidden()
                 .tip(item.enabled ? "끄기 (줄 앞에 #을 붙여 남깁니다)" : "켜기")
                 .accessibilityLabel("\(item.name) \(item.enabled ? "켜짐" : "꺼짐")")
             Text(item.ip).font(.system(size: 12, design: .monospaced)).foregroundStyle(item.enabled ? WL.muted : WL.faint)

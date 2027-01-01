@@ -789,7 +789,7 @@ enum RunnerImport {
             switch result {
             case .success(let custom):
                 settings.select(custom)
-                report("'\(custom.name)' 러너를 만들었습니다 (\(custom.frameCount)프레임).", false)
+                report("'\(custom.name)' 펫을 만들었습니다 (\(custom.frameCount)프레임).", false)
             case .failure(let error):
                 report(error.localizedDescription, true)
             }

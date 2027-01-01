@@ -468,7 +468,7 @@ struct DesignAlertPicker: View {
             Text(!on && count.on > 0 ? "일부 \(count.on)/\(count.total)" : parent ? "메뉴 \(count.total)" : "화면 \(node.screens)")
                 .font(WL.meta).foregroundStyle(!on && count.on > 0 ? WL.accent : WL.muted).monospacedDigit()
             Toggle("", isOn: Binding(get: { on }, set: { set(node.path, on: $0) }))
-                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                .appToggle(.switch).controlSize(.small).labelsHidden()
                 .tip(parent ? "켜면 이 아래 메뉴 모두, 앞으로 새로 생기는 화면까지 알립니다" : "완료된 화면이 바뀌면 알립니다")
         }
         .padding(.leading, CGFloat(depth) * 20)

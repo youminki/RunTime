@@ -1132,7 +1132,7 @@ private struct ReportNameMenu: View {
             Button("레드마인 이름 그대로") { log.setReportProject("", for: project) }
         } label: { Text("보고서 이름 \(current)").font(WL.caption) }
         .menuStyle(.borderlessButton).fixedSize()
-        .tip("일일보고에서 이 프로젝트를 부를 이름입니다. 새 이름은 업무 일지 왼쪽 프로젝트에서 만듭니다")
+        .tip("일일 보고에서 이 프로젝트를 부를 이름입니다. 새 이름은 업무 일지 왼쪽 프로젝트에서 만듭니다")
     }
 }
 
@@ -1985,7 +1985,7 @@ struct RedmineIssueSheet: View {
                 Toggle("비공개", isOn: Binding(get: { state.privateNotes.contains(issue.id) }, set: { on in
                     if on { state.privateNotes.insert(issue.id) } else { state.privateNotes.remove(issue.id) }
                 }))
-                .toggleStyle(.checkbox).font(WL.caption)
+                .appToggle(.checkbox).font(WL.caption)
                 // 권한 없이 보내면 레드마인이 비공개 표시만 버리고 공개로 올린다
                 .disabled(store.cannotWritePrivate(issue))
                 .tip(store.cannotWritePrivate(issue) ? "내 역할에 비공개 댓글 권한이 없습니다" : "권한이 있는 사람에게만 보이는 댓글")
@@ -2266,7 +2266,7 @@ struct RedmineNewIssueSheet: View {
             Text(title)
             Spacer()
             if on.wrappedValue { DatePicker("", selection: date, displayedComponents: .date).labelsHidden() }
-            Toggle("", isOn: on).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            Toggle("", isOn: on).appToggle(.switch).controlSize(.mini).labelsHidden()
         }
     }
 

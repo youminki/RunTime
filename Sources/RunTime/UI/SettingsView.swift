@@ -35,13 +35,13 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     navHeader("RunTime")
                     navRow(.general, "일반", icon: "gearshape.fill", tint: Palette.gray)
-                    navRow(.runner, "러너", icon: "hare.fill", tint: Palette.orange)
-                    navRow(.usage, "사용량", icon: "chart.bar.fill", tint: Palette.blue)
+                    navRow(.usage, "사용량", icon: "gauge.medium", tint: Palette.blue)
+                    navRow(.runner, "펫", icon: "pawprint.fill", tint: Palette.orange)
                     navRow(.accounts, "Claude 계정", icon: "person.crop.circle.fill", tint: Palette.blue)
                     navRow(.alerts, "알림", icon: "bell.fill", tint: Palette.red)
                     navHeader("도구").padding(.top, 14)
-                    navRow(.windows, "창 배치", icon: "rectangle.split.2x1.fill", tint: Palette.teal)
                     navRow(.clipboard, "클립보드", icon: "doc.on.clipboard.fill", tint: Palette.teal)
+                    navRow(.windows, "창 배치", icon: "rectangle.split.2x1.fill", tint: Palette.teal)
                     navHeader("연동").padding(.top, 14)
                     ForEach(WorkLogPage.SettingsSection.allCases, id: \.self) { section in
                         workLogRow(section)
@@ -94,7 +94,7 @@ struct SettingsView: View {
     private var title: String {
         switch tab.selection {
         case .general: return "일반"
-        case .runner: return "러너"
+        case .runner: return "펫"
         case .usage: return "사용량"
         case .accounts: return "Claude 계정"
         case .alerts: return "알림"
@@ -109,8 +109,8 @@ struct SettingsView: View {
     private var summary: String {
         switch tab.selection {
         case .general: return "켤 때와 메뉴바 표시, 업데이트, 문제 기록."
-        case .runner: return "메뉴바에서 달리는 러너의 모습과 화면에 꺼낸 펫."
-        case .usage: return "Claude 사용률을 받는 방법과 러너가 달리는 빠르기."
+        case .runner: return "메뉴바에서 달리는 펫의 모습과 화면에 꺼낸 펫."
+        case .usage: return "Claude 사용률을 받는 방법과 펫이 달리는 빠르기."
         case .accounts: return "Claude Code에 로그인했던 계정을 바꾸거나 지웁니다."
         case .alerts: return "RunTime이 보내는 알림을 한곳에서 켜고 끕니다."
         case .windows: return "앞에 있는 창을 단축키나 끌기로 절반·모서리에 놓습니다."
@@ -165,7 +165,7 @@ struct SettingsView: View {
 
     private var general: some View {
         GroupedList {
-            GroupedSection("시작과 메뉴바", footer: "사용률 표시를 켜면 러너 옆에 숫자를 함께 보입니다.") {
+            GroupedSection("시작과 메뉴바", footer: "사용률 표시를 켜면 펫 옆에 숫자를 함께 보입니다.") {
                 ToggleRow(title: "로그인 시 자동 시작", icon: "power", isOn: $settings.launchAtLogin)
                     .disabled(!LaunchAtLogin.available)
                 ToggleRow(title: "메뉴바에 사용률 표시", icon: "percent", isOn: $settings.showsMenuBarLabel)
@@ -177,7 +177,7 @@ struct SettingsView: View {
             }
             if !LaunchAtLogin.available { devOnlyNote("자동 시작") }
 
-            GroupedSection("업데이트", footer: "설치한 폴더에서 다시 빌드합니다. 1~2분 동안 러너가 잠깐 사라졌다가 돌아옵니다. 자동 업데이트를 켜면 묻지 않고 설치합니다.") {
+            GroupedSection("업데이트", footer: "설치한 폴더에서 다시 빌드합니다. 1~2분 동안 펫이 잠깐 사라졌다가 돌아옵니다. 자동 업데이트를 켜면 묻지 않고 설치합니다.") {
                 UpdateRows(updater: AppUpdater.shared)
             }
 
@@ -267,8 +267,8 @@ struct SettingsView: View {
             }
             Spacer(minLength: 0)
             // 러너 고르기·꾸미기·만들기는 무대가 있는 러너 화면에서 한다
-            Button("러너 바꾸기", action: openRunners)
-                .tip("러너 화면에서 고르거나 만들고 꾸밉니다")
+            Button("펫 바꾸기", action: openRunners)
+                .tip("펫 화면에서 고르거나 만들고 꾸밉니다")
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.groupedRow))
@@ -313,7 +313,7 @@ struct SettingsView: View {
                 }
             }
 
-            GroupedSection("러너 속도", footer: "민감도가 높을수록 적은 사용량에도 빨리 달리고, 달리기 속도는 자동으로 정해진 속도에 곱해집니다. 확인 주기가 짧을수록 빨리 반응합니다. Claude가 답을 마치면 멈추고 5분 넘게 자리를 비우면 잠듭니다.") {
+            GroupedSection("달리기 빠르기", footer: "민감도가 높을수록 적은 사용량에도 빨리 달리고, 달리기 속도는 자동으로 정해진 속도에 곱해집니다. 확인 주기가 짧을수록 빨리 반응합니다. Claude가 답을 마치면 멈추고 5분 넘게 자리를 비우면 잠듭니다.") {
                 GroupedRow("민감도", icon: "speedometer") {
                     segmented("민감도", $settings.sensitivity, Thresholds.Sensitivity.allCases) { $0.displayName }
                 }
@@ -335,10 +335,10 @@ struct SettingsView: View {
 
     private var alerts: some View {
         GroupedList {
-            GroupedSection("Claude", footer: permissionHook.error ?? "작업 끝 알림은 러너가 보이지 않을 때 1분 넘게 걸린 작업만 알립니다. 승인 기다림을 켜면 Claude Code 설정(~/.claude/settings.json)에 훅 하나를 더해 승인을 기다리는 동안 러너가 물음표를 띄웁니다. 끄면 더한 훅만 뺍니다.") {
+            GroupedSection("Claude", footer: permissionHook.error ?? "작업 끝 알림은 펫이 보이지 않을 때 1분 넘게 걸린 작업만 알립니다. 승인 기다림을 켜면 Claude Code 설정(~/.claude/settings.json)에 훅 하나를 더해 승인을 기다리는 동안 펫이 물음표를 띄웁니다. 끄면 더한 훅만 뺍니다.") {
                 ToggleRow(title: "작업이 끝나면 알리기", icon: "checkmark.bubble",
                           isOn: $settings.claudeDoneAlertEnabled)
-                ToggleRow(title: "승인을 기다리면 러너로 알리기", icon: "hand.raised",
+                ToggleRow(title: "승인을 기다리면 펫으로 알리기", icon: "hand.raised",
                           isOn: Binding(get: { permissionHook.installed }, set: { permissionHook.set($0) }))
             }
             .onAppear { permissionHook.refresh() }

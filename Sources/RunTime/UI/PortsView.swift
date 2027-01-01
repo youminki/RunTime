@@ -36,14 +36,13 @@ struct PortsView: View {
                 if let problem = store.problem {
                     Callout { Text(problem).font(WL.meta).foregroundStyle(WL.waiting) }.padding(.bottom, 12)
                 }
-                searchField
                 portLookup
                 devSection
                 otherSection
             }
             .frame(maxWidth: 960, alignment: .leading)
             .padding(.horizontal, 32)
-            .padding(.top, 24)
+            .padding(.top, 16)
             .padding(.bottom, 40)
             .frame(maxWidth: .infinity)
         }
@@ -70,17 +69,16 @@ struct PortsView: View {
 
     // MARK: 머리
 
+    /// 개수는 아래 묶음 제목이 보인다.
     private var heading: some View {
-        PageHeading("포트") {
-            Tally(title: "개발 서버", value: store.devServers.count, tint: WL.done)
-            Tally(title: "다른 앱", value: store.otherServers.count, tint: WL.quiet)
-            Text("3초마다 새로 읽음").foregroundStyle(WL.faint)
-        } accessory: {
+        HStack(spacing: 8) {
+            searchField
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 .accessibilityLabel("새로 읽기")
-                .buttonStyle(SquareIconButtonStyle(size: 28))
-                .tip("지금 새로 읽기 (⌘R)")
+                .buttonStyle(SquareIconButtonStyle(size: 30))
+                .tip("3초마다 저절로 새로 읽습니다. 지금 바로 읽기 (⌘R)")
         }
+        .padding(.bottom, 22)
     }
 
     private var searchField: some View {
@@ -98,7 +96,6 @@ struct PortsView: View {
         .padding(.horizontal, 10)
         .frame(height: 30)
         .wlSurface(radius: 6)
-        .padding(.bottom, 18)
     }
 
     /// 포트 번호를 쳤는데 쓰는 곳이 없으면 비어 있다고 바로 알려 준다. "3000번 비었나?"를 확인하려고 찾는 경우가 많다.

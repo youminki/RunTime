@@ -38,7 +38,6 @@ struct ClipCardView: View {
                               lineWidth: selected ? 1.5 : 1)
         )
         .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
-        .scaleEffect(hovering && !selected ? 1.015 : 1.0)
         .zIndex(selected ? 1 : 0)
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: selected)
         .animation(.easeOut(duration: 0.14), value: hovering)

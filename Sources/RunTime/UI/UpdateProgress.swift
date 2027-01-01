@@ -84,8 +84,6 @@ struct UpdateBubble: View {
             .overlay(alignment: .bottomLeading) {
                 BubbleTail().fill(Color(white: hover.on ? 1 : 0.97)).frame(width: 7, height: 5).offset(x: 9, y: 4.5)
             }
-            .scaleEffect(hover.on ? 1.04 : 1)
-            .animation(.easeOut(duration: 0.12), value: hover.on)
             .fixedSize()
             .contentShape(Rectangle())
         }

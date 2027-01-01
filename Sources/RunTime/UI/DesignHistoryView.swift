@@ -1060,21 +1060,33 @@ private struct DesignSidebar: View {
             .tip(state == .done ? "완료" : state == .working ? "작업 중이 있음" : "상태 표시 없음")
     }
 
-    /// 이 줄에 직접 켰거나 마우스를 올렸을 때만 보이는 종. 묶음에 켠 알림은 묶음 줄에만 보여 이름 자리를 아낀다.
-    @ViewBuilder private func bell(_ fileKey: String, _ path: String, hovered: Bool) -> some View {
-        let on = alerting(fileKey, path)
-        let own = sync.source(fileKey)?.alerts.contains(path) == true
-        if own || hovered {
-            Button { sync.setAlert(path, on: !on, in: fileKey) } label: {
-                Image(systemName: on ? "bell.fill" : "bell")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(on ? WL.accent : .secondary)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
+    /// 마우스를 올렸을 때 나오는 단추들. 줄에 끼워 넣으면 이름이 줄었다 늘었다 해서, 이름 끝을 덮어 그린다.
+    private func hoverActions<Content: View>(selected: Bool, hovered: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 4) { content() }
+            .background {
+                ZStack {
+                    WL.sidebar
+                    if selected { WL.selected } else if hovered { WL.hover }
+                }
             }
-            .buttonStyle(.plain)
-            .tip(on ? "알림 끄기" : "완료된 화면이 바뀌면 알림 받기")
+    }
+
+    /// 이 줄에 직접 켠 알림인지. 묶음에 켠 알림은 묶음 줄에만 종을 보여 이름 자리를 아낀다.
+    private func ownsAlert(_ fileKey: String, _ path: String) -> Bool {
+        sync.source(fileKey)?.alerts.contains(path) == true
+    }
+
+    private func bell(_ fileKey: String, _ path: String) -> some View {
+        let on = alerting(fileKey, path)
+        return Button { sync.setAlert(path, on: !on, in: fileKey) } label: {
+            Image(systemName: on ? "bell.fill" : "bell")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(on ? WL.accent : .secondary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .tip(on ? "알림 끄기" : "완료된 화면이 바뀌면 알림 받기")
     }
 
     @ViewBuilder private func menuActions(_ fileKey: String, _ path: String) -> some View {
@@ -1169,8 +1181,10 @@ private struct DesignSidebar: View {
             .tip("\(file.name)" + (sync.source(file.key).map { $0.scope.isEmpty ? "" : "\n링크한 화면 \($0.scope.count)개만 지켜봅니다 · 오른쪽 클릭으로 전체 지켜보기" } ?? "")
                  + "\n누르면 이 프로젝트의 변경만 봅니다 · 끌어서 순서 바꾸기")
             // 가져오기 단추는 올려 두거나 받는 동안만 보여 목록을 어지럽히지 않는다
-            if sync.source(file.key) != nil && (hover.key == key || sync.isBusy(file.key)) {
-                fetchButton(file.key, name: name)
+            .overlay(alignment: .trailing) {
+                if sync.source(file.key) != nil && (hover.key == key || sync.isBusy(file.key)) {
+                    hoverActions(selected: selected, hovered: hover.key == key) { fetchButton(file.key, name: name) }
+                }
             }
             badge(unseen, fallback: collapsed ? nodes.reduce(0) { $0 + $1.screens } : nil)
         }
@@ -1462,8 +1476,16 @@ private struct DesignSidebar: View {
             .buttonStyle(.plain)
             // 좁은 사이드바에서 잘리는 이름도 전체 경로를 툴팁으로 보인다
             .tip(rowTip(node, screens: screens))
-            if screens > 0 { menuFetchButton(fileKey, node.path, name: node.name, hovered: hover.key == key) }
-            if screens > 0 { bell(fileKey, node.path, hovered: hover.key == key) }
+            .overlay(alignment: .trailing) {
+                if screens > 0 {
+                    let hovered = hover.key == key
+                    hoverActions(selected: selected, hovered: hovered) {
+                        menuFetchButton(fileKey, node.path, name: node.name, hovered: hovered)
+                        if hovered && !ownsAlert(fileKey, node.path) { bell(fileKey, node.path) }
+                    }
+                }
+            }
+            if screens > 0 && ownsAlert(fileKey, node.path) { bell(fileKey, node.path) }
             badge(node.unseen, fallback: isFolded ? screens : nil)
         }
         .padding(.leading, 10 + CGFloat(row.depth) * 14)
@@ -2102,7 +2124,7 @@ struct DesignTimeline: View {
             if workspace && hasScreens { tabPicker }
             if workspace && hasScreens && tab == .screens {
                 Toggle("끝난 화면 숨기기", isOn: $page.hidesBuiltScreens)
-                    .toggleStyle(.checkbox).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1).fixedSize()
+                    .appToggle(.checkbox).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1).fixedSize()
                     .tip("기능 명세를 모두 구현 체크했고 반영할 변경도 없는 화면을 목록에서 뺍니다")
             }
             Spacer(minLength: 0)
@@ -2233,7 +2255,8 @@ struct DesignEventRow: View {
         } else {
             // 미확인 점은 세는 변경(완료 후 변경 등)만 파랗고, 작업 중 변경은 옅게 둔다
             Circle().fill(seen ? Color.clear : event.isImportant ? WL.accent : WL.faint.opacity(0.6))
-                .frame(width: 7, height: 7).frame(width: 9).padding(.top, nested ? 0 : 6)
+                // 체크칸과 같은 높이를 차지해야 올렸을 때 줄 높이가 달라지지 않는다
+                .frame(width: 7, height: 7).frame(width: 9, height: 18).padding(.top, nested ? 0 : 0.5)
         }
     }
 
@@ -2274,10 +2297,13 @@ struct DesignEventRow: View {
                 Text(summary).font(WL.meta).foregroundStyle(WL.muted).lineLimit(1)
                 Spacer(minLength: 0)
                 progressText
-                if hover.key == "row", let url = DesignFormat.link(event) {
+                if let url = DesignFormat.link(event) {
+                    // 자리는 늘 두고 올렸을 때만 보여, 옆 글이 다시 줄지 않게 한다
                     Button { NSWorkspace.shared.open(url) } label: { FigmaMark(height: 12).frame(width: 18, height: 18) }
                         .buttonStyle(.plain)
                         .tip("피그마에서 열기")
+                        .opacity(hover.key == "row" ? 1 : 0)
+                        .allowsHitTesting(hover.key == "row")
                 }
             }
         }
@@ -2685,7 +2711,7 @@ private struct DesignEventDetail: View {
         Spacer(minLength: 0)
         if !marks.isEmpty {
             Toggle("바뀐 자리 표시", isOn: $page.showsMarks)
-                .toggleStyle(.checkbox).font(WL.meta).foregroundStyle(WL.muted)
+                .appToggle(.checkbox).font(WL.meta).foregroundStyle(WL.muted)
                 .lineLimit(1).fixedSize()
                 .tip("목업 변경의 자리와 번호를 이미지 위에 그립니다. 번호는 변경 목록과 같습니다")
         }

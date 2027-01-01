@@ -74,7 +74,7 @@ struct PetdexBrowser: View {
                 }
             }
             if results.isEmpty, store.catalogState == .loaded {
-                Text("찾는 펫이 없습니다. 다른 이름으로 찾거나, 펫 탭의 '펫 만들기'로 직접 만들어 보세요")
+                Text("찾는 펫이 없습니다. 다른 이름으로 찾거나, 고르기 탭의 '새 펫 만들기'로 직접 만들어 보세요")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
@@ -161,7 +161,7 @@ struct PetdexBrowser: View {
                 // 받는 사이 다른 펫을 눌렀으면 마지막으로 누른 펫을 고른다
                 guard form.pending == pet.slug else { return }
                 settings.customRunnerID = PetdexStore.storageID(pet.slug)
-                form.show("'\(pet.name)'\(Josa.of(pet.name, .eul)) 러너로 골랐습니다.", error: false)
+                form.show("'\(pet.name)'\(Josa.of(pet.name, .eul)) 메뉴바 펫으로 골랐습니다.", error: false)
             case .failure(PetdexStore.InstallError.inProgress):
                 break
             case .failure(let error):

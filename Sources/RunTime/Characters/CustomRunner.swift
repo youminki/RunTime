@@ -239,7 +239,7 @@ final class CustomRunnerStore: ObservableObject {
         do { try JSONEncoder().encode(runners).write(to: indexURL, options: .atomic) } catch {
             // 목록을 못 쓰면 다음에 켰을 때 넣은 그림 러너가 사라진다
             if ProblemReporter.shouldReport(error) {
-                ProblemReporter.screen("내 그림 러너", "목록을 저장하지 못함", detail: "러너 \(runners.count)개\n오류: \(error)")
+                ProblemReporter.screen("내 그림 펫", "목록을 저장하지 못함", detail: "펫 \(runners.count)개\n오류: \(error)")
             }
         }
     }
@@ -247,7 +247,7 @@ final class CustomRunnerStore: ObservableObject {
     // MARK: 프레임 손질
 
     private static func defaultName(_ urls: [URL]) -> String {
-        let name = urls.first?.deletingPathExtension().lastPathComponent ?? "내 러너"
+        let name = urls.first?.deletingPathExtension().lastPathComponent ?? "내 펫"
         return String(name.prefix(12))
     }
 

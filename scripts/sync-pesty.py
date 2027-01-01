@@ -240,6 +240,8 @@ APPLIED = set()
 
 # 기계적으로 바꿀 수 없는 몇 군데. 원본이 바뀌어 맞는 줄이 없으면 멈춘다
 PATCHES = [
+    # 카드에 올릴 때마다 커지면 옆 카드와 간격이 흔들려 보인다
+    ('        .scaleEffect(hovering && !selected ? 1.015 : 1.0)\n', ''),
     # RunTime의 다른 단축키(사용량 ⌃⌥U, 창 배치, 펫)도 같은 Carbon 대상에 걸린다. 자기 신호가 아니면 넘긴다
     ("""        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ -> OSStatus in
             DispatchQueue.main.async { HotKeyCenter.shared.onTrigger?() }
