@@ -651,7 +651,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--stage-shots") {
     // "sheet:<폴더>"면 --petdex-extract로 자른 폴더를 바로 러너로 쓴다
     let sheet = id.hasPrefix("sheet:") ? SheetRig(folder: URL(fileURLWithPath: String(id.dropFirst(6)))) : nil
     let character = sheet.map {
-        RunnerCharacter(key: id, name: "시트", sound: "시트", rig: FittedRig($0), fixedTheme: .natural)
+        RunnerCharacter(key: id, name: "시트", rig: FittedRig($0), fixedTheme: .natural)
     } ?? MenuBarAudit.entries().first { $0.id == id }?.character ?? Runner.cat.character
     Task { @MainActor in
         do {
@@ -870,12 +870,12 @@ if let index = CommandLine.arguments.firstIndex(of: "--update-bubble-check") {
     app.run()
 }
 
-// 꺼낸 펫의 CPU 사용량: --pet-cost 10 (상태마다 10초)
+// 꺼낸 펫의 CPU와 메모리: --pet-cost 10 (상태마다 10초), --pet-cost 2 all (펫마다 2초)
 if let index = CommandLine.arguments.firstIndex(of: "--pet-cost") {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let seconds = CommandLine.arguments.dropFirst(index + 1).first.flatMap(Double.init) ?? 10
-    MainActor.assumeIsolated { DesktopPetCost.run(seconds: seconds) }
+    MainActor.assumeIsolated { DesktopPetCost.run(seconds: seconds, all: CommandLine.arguments.contains("all")) }
     app.run()
 }
 

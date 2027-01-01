@@ -145,8 +145,9 @@ enum GameFX {
     /// (펫을 따라 손 흔들기·앉기·잠).
     static func drawCompanion(_ character: RunnerCharacter, feet: CGPoint, height: CGFloat, phase: CGFloat, moving: Bool,
                               jump: CGFloat? = nil, facing: CGFloat = 1, theme: SpriteTheme = .auto,
-                              gesture: CharacterPose? = nil, _ cg: CGContext) {
+                              gesture: CharacterPose? = nil, key: PictureKey? = nil, _ cg: CGContext) {
         let scene = companionScene(character, phase: phase, moving: moving, jump: jump, facing: facing, gesture: gesture)
+        if let key { scene.note(in: key) }
         let scale = height / FittedRig.targetHeight
         cg.saveGState()
         cg.translateBy(x: feet.x - FittedRig.targetCenterX * scale, y: feet.y - Stage.ground * scale)

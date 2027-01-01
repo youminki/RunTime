@@ -13,8 +13,6 @@ struct RunnerStage: View {
     let character: RunnerCharacter
     let theme: SpriteTheme
     var onPet: (Trick) -> Void = { _ in }
-    /// 메뉴에서 고른 동작. 바뀔 때마다 무대 러너가 그 동작을 한다.
-    var trickRequest: TrickRequest?
     /// 밖에서 보낸 게임 시작·난이도 판 열기 (화면 점검 도구).
     var stageAction: StageAction?
     /// Claude가 대화 차례를 마쳤다 (폴더 이름).
@@ -69,9 +67,6 @@ struct RunnerStage: View {
         .contentShape(Rectangle())
         .gesture(stageGesture)
         .onChange(of: pressed) { model.setPressed($0) }
-        .onChange(of: trickRequest) { request in
-            if let request { model.play(request.trick) }
-        }
         .onChange(of: stageAction) { run($0?.kind) }
     }
 
@@ -410,7 +405,6 @@ final class StageModel: ObservableObject {
     private var trick: (kind: Trick, start: Date)?
     private var lastDisplay: SpriteDisplay?
     private var bubbleToken = 0
-    private var lastHop: CGFloat = 0
     /// 최근에 누른 때. 짧은 사이에 여러 번 누르면 간지러워하고 잠깐 쉰다.
     private var pets: [Date] = []
     private var ticklishUntil = Date.distantPast
@@ -542,7 +536,6 @@ final class StageModel: ObservableObject {
             grab = CGSize(width: start.x - lastBody.midX, height: start.y - lastBody.maxY)
             trick = nil
             walkTarget = nil
-            if Int.random(in: 0..<3) == 0 { say(["으앗!", "어디 가?", "높다!"].randomElement() ?? "으앗!", seconds: 1.2) }
             mirror(.wiggle)
         }
         dragPoint = point
@@ -705,26 +698,13 @@ final class StageModel: ObservableObject {
 
     func greet(display: SpriteDisplay) {
         AppUpdater.shared.checkIfStale()
-        // 업데이트 소식이 있으면 인사 대신 먼저 말한다
         if let update = AppUpdater.shared.takeBubble() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
                 self?.say(update, seconds: 2.8)
             }
             return
         }
-        let hour = Calendar.current.component(.hour, from: Date())
-        let line: String
-        switch display {
-        case .tired, .alert, .straining, .normal(.sleeping), .normal(.waiting): line = Self.phrases(for: display).randomElement() ?? ""
-        default:
-            switch hour {
-            case 5..<11: line = "좋은 아침"
-            case 11..<14: line = "점심은 먹었어?"
-            case 14..<18: line = "오후도 힘내"
-            case 18..<22: line = "저녁 코딩 중?"
-            default: line = "늦었어, 쉬엄쉬엄"
-            }
-        }
+        guard let line = Self.notice(for: display) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.say(line, seconds: 2.4) }
     }
 
@@ -741,7 +721,7 @@ final class StageModel: ObservableObject {
         trick = (kind, date)
     }
 
-    /// 누르면 장난 하나 + 말풍선. 메뉴바 러너도 같은 장난을 하도록 고른 동작을 돌려준다.
+    /// 누르면 장난 하나. 메뉴바 러너도 같은 장난을 하도록 고른 동작을 돌려준다.
     func pet(character: RunnerCharacter, display: SpriteDisplay) -> Trick {
         let kind: Trick
         switch display {
@@ -758,16 +738,12 @@ final class StageModel: ObservableObject {
                 pets.removeAll()
                 ticklishUntil = now.addingTimeInterval(2.5)
                 trick = (.dizzy, now)
-                say("간지러워!", seconds: 1.6)
                 return .dizzy
             }
             kind = Trick.petting.filter { $0 != trick?.kind }.randomElement() ?? .greet
         }
         trick = (kind, Date())
         GameSound.shared.play(.pet)
-        pat(at: Date())
-        // 매번 말하면 시끄러워 가끔만 소리를 낸다
-        if Int.random(in: 0..<4) == 0 { say("\(character.sound)!", seconds: 1.4) }
         return kind
     }
 
@@ -775,14 +751,12 @@ final class StageModel: ObservableObject {
     func react(_ reaction: UsageReactions.Reaction, display: SpriteDisplay) {
         guard !isPlaying, AppSettings.shared.tricksEnabled, !display.isLimited else { return }
         play(SpriteAnimator.trick(for: reaction))
-        let line = switch reaction {
-        case .burst: "갑자기 바빠졌네"
-        case .resumed: "다시 시작이다"
-        case .sessionMilestone(let percent): "세션 \(percent)% 썼어"
-        case .multitask(let count): "\(count)곳에서 같이 일하는 중"
-        case .newSession: "새 세션, 한도 초기화"
+        switch reaction {
+        case .burst, .resumed: break
+        case .sessionMilestone(let percent): say("세션 \(percent)% 사용", seconds: 2.4)
+        case .multitask(let count): say("\(count)곳에서 작업 중", seconds: 2.4)
+        case .newSession: say("새 세션, 한도 초기화", seconds: 2.4)
         }
-        say(line, seconds: 2.4)
     }
 
     /// 게임 중이면 판을 멈추지 않고 화면 위에 알리고, 아니면 러너가 말한다.
@@ -802,11 +776,6 @@ final class StageModel: ObservableObject {
         }
     }
 
-    /// 머리 위로 하트가 피어오른다.
-    func pat(at date: Date) {
-        extras.pat(at: date.timeIntervalSinceReferenceDate)
-    }
-
     func say(_ text: String, seconds: Double) {
         bubbleToken += 1
         let token = bubbleToken
@@ -818,20 +787,13 @@ final class StageModel: ObservableObject {
         }
     }
 
-    static func phrases(for display: SpriteDisplay) -> [String] {
+    /// 창을 열었을 때 알릴 일. 없으면 말하지 않는다.
+    static func notice(for display: SpriteDisplay) -> String? {
         switch display {
-        case .normal(.sleeping): return ["쿨쿨", "5분만 더", "음냐"]
-        case .normal(.standing): return ["잠깐 쉬는 중", "다음은 뭐 할까", "숨 고르기"]
-        case .normal(.looking): return ["뭐 보는 중?", "나도 같이 볼래", "흠흠"]
-        case .normal(.waiting): return ["Claude가 승인을 기다려", "확인해 줘", "허락이 필요해"]
-        case .normal(.walking): return ["산책 중", "느긋하게", "천천히 가자"]
-        case .normal(.running): return ["좋은 페이스", "몸 풀렸다", "이 속도 좋아"]
-        case .normal(.dashing): return ["속도 붙었다", "바람 좋다", "이대로 쭉"]
-        case .normal(.rainbow): return ["숨 차다", "지금이 제일 빨라", "전력으로 가는 중"]
-        case .tired: return ["헥헥", "좀 쉬자", "한도가 가까워"]
-        case .alert: return ["한도 거의 다 썼어", "여기서 멈추자", "/usage 한번 봐 줘"]
-        case .straining(_, critical: false): return ["헥헥, 그래도 간다", "한도가 가까워", "숨 차다"]
-        case .straining(_, critical: true): return ["한도 거의 다 썼어", "곧 멈춰야 해", "/usage 한번 봐 줘"]
+        case .normal(.waiting): "Claude가 승인을 기다립니다"
+        case .alert, .straining(_, critical: true): "한도를 거의 다 썼습니다"
+        case .tired, .straining(_, critical: false): "한도가 가깝습니다"
+        case .normal: nil
         }
     }
 
@@ -871,13 +833,12 @@ final class StageModel: ObservableObject {
         let clock = date.timeIntervalSinceReferenceDate
         // 길 위 물건은 달리기를 따라 생긴다. 장난 중이거나 지쳤으면 새로 놓지 않는다
         extras.onBump = { [weak self] in self?.play(.dizzy, at: date) }
-        let hop = extras.update(time: clock, scroll: scroll, speed: speed, size: size,
+        extras.update(time: clock, scroll: scroll, speed: speed, size: size,
                                 active: playing == nil && !display.isLimited)
-        let origin = CGPoint(runnerX - Stage.size.width / 2 * scale, groundY - Stage.ground * scale - hop - lift)
+        let origin = CGPoint(runnerX - Stage.size.width / 2 * scale, groundY - Stage.ground * scale - lift)
         let sky = Sky.at(hour: Sky.hourOverride ?? Calendar.current.component(.hour, from: date), space: false)
 
         drawBackdrop(cg, size: size, sky: sky, time: time, groundY: groundY)
-        extras.drawSky(cg, size: size, sky: sky, time: clock)
         // 한도가 가까우면 배경만 어둡게 눌러 러너와 위 게이지로 눈이 가게 한다
         // 달리는 중에는 덜 눌러 속도감이 남게 한다
         let dim: CGFloat = switch display {
@@ -897,29 +858,24 @@ final class StageModel: ObservableObject {
         if walking {
             frame = MotionFrame(pose: CharacterPose(activity: .run, phase: roamGait - floor(roamGait)))
         }
-        // 길 위 장애물을 넘을 때 그림 러너는 점프 줄로: 오를 때 도약, 내려올 때 착지 준비
-        if playing == nil, hop > 2 {
-            frame.pose.jump = hop >= lastHop ? 0.3 : 0.7
-        }
         // 들려 있거나 뛰는 중이면 점프 줄로 (끌려 있으면 발을 버둥거리는 도약 자세)
         if lift > 0.5 {
             frame.pose.jump = dragPoint != nil ? 0.45 : (liftSpeed > 0 ? 0.3 : 0.7)
         }
         frame.transform.scaleX = abs(frame.transform.scaleX) * facing
-        lastHop = hop
         var scene = CharacterScene(rig: rig, pose: frame.pose, transform: frame.transform)
         // 공중제비처럼 무대 위로 넘치는 장면은 무대 높이 안으로 줄여 넣는다
         scene.fit(verticallyIn: (-origin.y / scale + 0.4)...((size.height - origin.y) / scale))
         let bounds = scene.placedBounds
 
         // 그림자: 높이 뜰수록 옅고 작아진다
-        let lift = max(0, Stage.ground - bounds.maxY) + hop / scale
+        let lift = max(0, Stage.ground - bounds.maxY)
         let shadowW = bounds.width * scale * 0.5 * (1 - min(lift / 14, 0.6))
         cg.setFillColor(NSColor.black.withAlphaComponent(0.28 * (1 - min(lift / 10, 0.8))).cgColor)
         cg.fillEllipse(in: CGRect(x: origin.x + bounds.midX * scale - shadowW / 2, y: groundY - 2.5,
                                   width: shadowW, height: 5))
 
-        // 몸 자리(화면 좌표)를 넘겨 코인 줍기·장애물 넘기·꼬리·발먼지를 맞춘다
+        // 몸 자리(화면 좌표)를 넘겨 부딪힘·꼬리·발먼지를 맞춘다
         let screenBody = CGRect(x: origin.x + bounds.minX * scale, y: origin.y + bounds.minY * scale,
                                 width: bounds.width * scale, height: bounds.height * scale)
         lastBody = screenBody
@@ -927,14 +883,14 @@ final class StageModel: ObservableObject {
                       scroll: scroll, speed: speed, body: screenBody)
         if playing == nil {
             extras.step(gait: gait, time: clock, scroll: scroll,
-                        feet: CGPoint(screenBody.minX + screenBody.width * 0.3, groundY - 1), airborne: hop > 2 || lift > 2,
+                        feet: CGPoint(screenBody.minX + screenBody.width * 0.3, groundY - 1), airborne: lift > 2,
                         speed: max(speed, walking ? 60 : 0))
         }
         extras.drawGround(cg, groundY: groundY, scroll: scroll, time: clock)
         // 데려간 동료는 러너가 0.25초 전에 있던 자리 뒤를 따라 걷고 뛰며, 러너가 보는 쪽을 함께 본다.
         // 꼬리·발먼지를 그린 뒤에 그려, 뒤따르는 동료가 효과에 덮이지 않고 러너처럼 효과 앞에 선다
         if let companion = companionOverride ?? GameDecor.shared.companion {
-            drawBuddy(companion, cg, feetX: origin.x + bounds.midX * scale, lift: lift + hop, bodyWidth: bounds.width * scale,
+            drawBuddy(companion, cg, feetX: origin.x + bounds.midX * scale, lift: lift, bodyWidth: bounds.width * scale,
                       groundY: groundY, dt: dt, clock: clock, theme: theme)
         } else {
             buddyTrail.removeAll()
@@ -966,7 +922,6 @@ final class StageModel: ObservableObject {
         }
         cg.restoreGState()
         if let aura { GameFX.drawAura(aura, around: screenBody, time: clock, front: true, size: screenBody.height * 0.2, cg) }
-        extras.drawFront(cg, groundY: groundY, scroll: scroll, time: clock)
 
     }
 
@@ -1111,12 +1066,6 @@ struct Sky {
             return Sky(top: NSColor(hex: 0x131A33), ground: NSColor(hex: 0x131A34), edge: NSColor(hex: 0x4E5E98), stars: 0.85)
         }
     }
-}
-
-/// 무대에 동작을 요청한다. 같은 동작을 다시 골라도 바뀐 것으로 보이게 매번 새 id를 붙인다.
-struct TrickRequest: Equatable {
-    let id = UUID()
-    let trick: Trick
 }
 
 /// 펫 카드에서 무대에 보내는 간식 주기·포토카드. 같은 것을 다시 눌러도 바뀐 것으로 보이게 매번 새 id를 붙인다.

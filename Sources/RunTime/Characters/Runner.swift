@@ -15,17 +15,6 @@ enum Runner: String, CaseIterable {
         }
     }
 
-    /// 팝오버에서 러너를 누르면 말풍선으로 내는 소리.
-    var sound: String {
-        switch self {
-        case .cat: return "냥"
-        case .dog: return "멍멍"
-        case .dino: return "크앙"
-        case .girl: return "헤헤"
-        case .jack: return "히히"
-        }
-    }
-
     /// 칸에 맞게 크기를 맞춘 그림. 계산은 펫마다 한 번만 한다.
     var rig: CharacterRig {
         if let cached = Self.fitted[self] { return cached }

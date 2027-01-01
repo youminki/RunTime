@@ -936,7 +936,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             workLogPage.resetToToday()
         }
         // 화면을 정한 뒤에 창을 만든다. 먼저 만들면 지난번에 보던 화면까지 그린다
+        navigator.opening = created && page == .design
         let window = mainWindow ?? makeMainWindow()
+        if navigator.opening { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [navigator] in navigator.opening = false } }
         if reopening {
             window.orderFront(nil)
             return

@@ -142,7 +142,7 @@ final class PetdexStore: ObservableObject {
     func character(for pet: Pet) -> RunnerCharacter? {
         if let cached = characters[pet.slug] { return cached }
         guard let rig = SheetRig(folder: Self.folder(pet.slug)) else { return nil }
-        let character = RunnerCharacter(key: "petdex.\(pet.slug)", name: pet.name, sound: pet.name,
+        let character = RunnerCharacter(key: "petdex.\(pet.slug)", name: pet.name,
                                         rig: FittedRig(rig), fixedTheme: .natural)
         characters[pet.slug] = character
         return character

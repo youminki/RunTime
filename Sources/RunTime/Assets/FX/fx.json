@@ -1,55 +1,9 @@
 {
-"balloonHeart": {
-"frames": 8,
-"w": 16,
-"h": 16,
-"pixel": true
-},
-"balloonDots": {
-"frames": 8,
-"w": 16,
-"h": 16,
-"pixel": true
-},
 "balloonExclaim": {
 "frames": 8,
 "w": 16,
 "h": 16,
 "pixel": true
-},
-"balloonQuestion": {
-"frames": 8,
-"w": 16,
-"h": 16,
-"pixel": true
-},
-"birdYellow": {
-"frames": 6,
-"w": 23,
-"h": 22,
-"pixel": true,
-"loop": true
-},
-"birdMaroon": {
-"frames": 6,
-"w": 27,
-"h": 21,
-"pixel": true,
-"loop": true
-},
-"birdRed": {
-"frames": 6,
-"w": 27,
-"h": 22,
-"pixel": true,
-"loop": true
-},
-"birdPurple": {
-"frames": 6,
-"w": 27,
-"h": 23,
-"pixel": true,
-"loop": true
 },
 "slime": {
 "frames": 4,

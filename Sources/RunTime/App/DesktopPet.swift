@@ -81,6 +81,10 @@ final class DesktopPet {
     private var panel: PetPanel?
     private var view: PetView?
     private var timer: Timer?
+    /// 지금 보이는 장면의 열쇠. 모르면 nil이라 다음 번에 다시 그린다.
+    private var shownPicture: Int?
+    /// 점검 도구가 세는, 화면에 그린 횟수.
+    fileprivate var paints = 0
     private var tricks: AnyCancellable?
 
     /// 화면 테두리를 반시계 방향으로 한 바퀴 잰 자리 (바닥 왼쪽 끝이 0). 모서리 위에 있을 때 쓴다.
@@ -147,8 +151,6 @@ final class DesktopPet {
     /// 고른 꼬리가 끌린 자리 (화면 좌표). 걷는 동안만 남긴다.
     private var trail: [CGPoint] = []
     private var wearing: Set<Cosmetic> = []
-    /// 쓰다듬은 때와 누구를 쓰다듬었는지. 머리 위로 하트가 피어오른다.
-    private var pats: [(at: Double, buddy: Bool)] = []
     /// 동료를 눌러 뛰게 한 높이와 빠르기.
     private var buddyHop: CGFloat = 0
     private var buddyHopSpeed: CGFloat = 0
@@ -172,7 +174,7 @@ final class DesktopPet {
     private static let baseScale: CGFloat = 4
     private var scale: CGFloat { Self.baseScale * min(max(sizeProvider(), 0.5), 2.5) }
     /// 회전해도 잘리지 않게 정사각형 창을 쓴다. 펫과 뒤따르는 동료가 들어가는 폭.
-    /// 회전한 몸, 뒤따르는 동료, 등 뒤로 끌리는 꼬리(몸 뒤 150pt), 머리 위로 오르는 하트가 잘리지 않을 만큼.
+    /// 회전한 몸, 뒤따르는 동료, 등 뒤로 끌리는 꼬리(몸 뒤 150pt)가 잘리지 않을 만큼.
     private var side: CGFloat { (Stage.size.width * scale * 2 + 160).rounded() }
 
     var isShown: Bool { panel != nil }
@@ -201,9 +203,9 @@ final class DesktopPet {
     var feetForCheck: CGPoint { feetOnScreen }
     var tiltForCheck: CGFloat { angle }
     var playingForCheck: Bool { trick != nil }
-    /// 점검 도구가 읽는 효과: 발먼지·하트 수, 동료가 뛰는지(높이나 오르는 빠르기), 동료 몸과 발 자리.
-    var effectsForCheck: (puffs: Int, pats: Int, buddyHop: CGFloat, buddyBox: CGRect, buddyGround: CGPoint?, trail: Int) {
-        (puffs.count, pats.count, max(buddyHop, buddyHopSpeed), buddyOnScreen, buddyGround, trail.count)
+    /// 점검 도구가 읽는 효과: 발먼지 수, 동료가 뛰는지(높이나 오르는 빠르기), 동료 몸과 발 자리.
+    var effectsForCheck: (puffs: Int, buddyHop: CGFloat, buddyBox: CGRect, buddyGround: CGPoint?, trail: Int) {
+        (puffs.count, max(buddyHop, buddyHopSpeed), buddyOnScreen, buddyGround, trail.count)
     }
     fileprivate func playForCheck(_ kind: Trick) { play(kind) }
     /// 쉬기·돌아서기·떨어지기를 멈춘다. 빠르기를 재는 동안 끼어들면 걸음이 달라진다.
@@ -304,9 +306,13 @@ final class DesktopPet {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let view = PetView(frame: NSRect(x: 0, y: 0, width: side, height: side))
         view.pet = self
+        // 넓은 색 화면에서는 한 점이 16비트 실수라 그리는 값이 두 배로 든다. 펫 그림은 8비트다
+        view.wantsLayer = true
+        view.layer?.contentsFormat = .RGBA8Uint
         panel.contentView = view
         self.panel = panel
         self.view = view
+        shownPicture = nil
         awayPin = nil
         pinScreens = Self.screenLayout
         // 놓아 둔 자리가 있으면 그 자리에, 아니면 지금 화면 오른쪽 위에서 톡 떨어지며 나온다
@@ -394,7 +400,6 @@ final class DesktopPet {
         pressing = false
         menuOpen = false
         puffs = []
-        pats = []
         trail = []
         NSCursor.arrow.set()
         onChange(false)
@@ -429,6 +434,8 @@ final class DesktopPet {
     private(set) var homeArea = NSRect(x: 0, y: 0, width: 800, height: 600)
     /// 그릴 때 돌리는 가운데 (창 안, y 아래로). 창을 화면 안으로 자르면 창 가운데와 달라진다.
     private var drawCenter = CGPoint.zero
+    /// 창 자리를 정수로 맞추며 버린 나머지. 몸과 함께 움직이는 것을 그릴 때 빼지 않으면 몸 곁에서 반 점씩 떨린다.
+    private var snap = CGVector.zero
 
     private static func id(of screen: NSScreen) -> CGDirectDisplayID? {
         screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
@@ -551,7 +558,7 @@ final class DesktopPet {
     var hasKeyboard: Bool { panel?.isKeyWindow == true }
     func releaseKeysForCheck() { releaseKeyboard() }
 
-    /// 눌렀다 뗐다 (끌지 않음). 동료 몸을 눌렀으면 동료가 뛰고, 아니면 펫을 쓰다듬는다. 둘 다 머리 위로 하트가 핀다.
+    /// 눌렀다 뗐다 (끌지 않음). 동료 몸을 눌렀으면 동료가 뛰고, 아니면 펫을 쓰다듬는다.
     fileprivate func clicked(at point: CGPoint? = nil) {
         lastControl = Date()
         // 쉬는 동안은 프레임을 드물게 그려, 누른 즉시 반응하게 바로 올린다
@@ -562,10 +569,8 @@ final class DesktopPet {
         if let point, buddyOnScreen.insetBy(dx: -6, dy: -6).contains(point),
            !bodyOnScreen.contains(point) || distance(buddyOnScreen) < distance(bodyOnScreen) {
             if buddyHop == 0 { buddyHopSpeed = 330 }
-            pats.append((clock, true))
             return
         }
-        pats.append((clock, false))
         perform(Trick.petting.randomElement() ?? .greet)
     }
 
@@ -986,7 +991,7 @@ final class DesktopPet {
         // 다리 박자는 펫과 같은 보폭(110pt에 한 걸음)으로 센다. 같이 걸으면 펫과 같은 박자로 걷는다
         buddyGait += buddySpeed > 8 ? dt * buddySpeed / 110 : dt / CGFloat(display.cycle > 0 ? display.cycle : 2.4) * tempo
         place()
-        view?.needsDisplay = true
+        redrawIfChanged(now: now)
         // 방향키를 4초 넘게 쓰지 않으면 키 입력을 돌려준다
         let holding = held.left || held.right || held.up || held.down
         if panelHasKeys, !holding, now.timeIntervalSince(lastControl) > 4, drag == nil { releaseKeyboard() }
@@ -997,7 +1002,7 @@ final class DesktopPet {
         // 머무는 펫은 늘 자리(free)를 갖고 있어, 떨어지거나 끄는 중일 때만 바쁘게 그린다
         let floating = free != nil && !(drag == nil && modeProvider() == .pinned && !settling)
         let busy = drag != nil || floating || lift > 0 || hovering || held.left || held.right || held.up || held.down || trick != nil
-            || moving || abs(diff) > 0.01 || !puffs.isEmpty || !pats.isEmpty || !trail.isEmpty || buddyHop > 0
+            || moving || abs(diff) > 0.01 || !puffs.isEmpty || !trail.isEmpty || buddyHop > 0
             || now < showcaseUntil
         // 가만히 있을 때는 숨쉬기·제자리 걸음만 움직여, 창 전체를 30번씩 다시 그리지 않는다 (배터리).
         // 잠은 숨이 느려 8, 나머지는 15장이면 눈에 띄게 끊기지 않는다
@@ -1015,7 +1020,6 @@ final class DesktopPet {
             wasAirborne = airborne
             buddyWasUp = buddyHop > 1
         }
-        pats.removeAll { clock - $0.at > 1.6 }
         // 발먼지를 고르지 않았으면 먼지를 일으키지 않는다. 걸음·착지 셈은 위 defer가 이어 간다
         guard let dust = GameDecor.shared.equipped(.dust) else {
             puffs.removeAll { clock - $0.born > Double($0.spray.life) + 0.1 }
@@ -1108,20 +1112,10 @@ final class DesktopPet {
         return CGPoint(point.x - panel.frame.minX, panel.frame.maxY - point.y)
     }
 
-    /// 머리 위로 피어오르는 하트 세 개 (무대와 같은 그림). `up`은 창 안 좌표의 위쪽.
-    private func drawHearts(from top: CGPoint, up: CGVector, age: CGFloat, seed: Int, clock: Double, _ cg: CGContext) {
-        let zoom = effectZoom
-        let side = CGVector(dx: -up.dy, dy: up.dx)
-        for k in 0..<3 {
-            let life = age - CGFloat(k) * 0.14
-            guard life > 0, life < 1.2 else { continue }
-            let rise = life / 1.2
-            let sway = (CGFloat((seed * 3 + k) % 5) - 2) * 7 + sin(life * 7 + CGFloat(k)) * 4
-            let distance = (8 + rise * 46) * zoom
-            let at = CGPoint(top.x + up.dx * distance + side.dx * sway * zoom, top.y + up.dy * distance + side.dy * sway * zoom)
-            GameFX.drawSprite("pumpingHeart", at: at, height: (9 + CGFloat(k) * 2) * min(1, life / 0.18) * zoom, progress: 0,
-                              time: clock + Double(k) * 0.2, alpha: 1 - rise * rise, cg)
-        }
+    /// 펫과 함께 움직이는 점을 창 안 좌표로.
+    private func besidePet(_ point: CGPoint) -> CGPoint {
+        let at = inPanel(point)
+        return CGPoint(at.x - snap.dx, at.y + snap.dy)
     }
 
     /// 누른 키를 지금 모서리의 걷는 방향(반시계 +)으로 바꾼다.
@@ -1193,8 +1187,9 @@ final class DesktopPet {
         guard let panel else { return }
         let feet = feetOnScreen
         let offset = feetOffset
-        let ideal = NSRect(x: (feet.x - offset.x - side / 2).rounded(), y: (feet.y + offset.y - side / 2).rounded(),
-                           width: side, height: side)
+        let raw = CGPoint(feet.x - offset.x - side / 2, feet.y + offset.y - side / 2)
+        let ideal = NSRect(x: raw.x.rounded(), y: raw.y.rounded(), width: side, height: side)
+        snap = CGVector(dx: raw.x - ideal.minX, dy: raw.y - ideal.minY)
         var frame = ideal
         if drag == nil {
             let inside = ideal.intersection(homeFrame)
@@ -1235,8 +1230,35 @@ final class DesktopPet {
         return room < need && other >= need ? -heading : heading
     }
 
+    /// 시트 그림은 1초에 열 번 남짓만 바뀐다. 장면이 그대로면 창만 옮기고 다시 그리지 않는다 (배터리).
+    /// 몸 자리는 그리면서 정해지므로, 아무 데도 찍히지 않는 곳에 한 번 그려 자리와 열쇠를 함께 얻는다.
+    private func redrawIfChanged(now: Date) {
+        guard let view else { return }
+        let decor = GameDecor.shared
+        let animated = decor.equipped(.trail) != nil || decor.equipped(.aura) != nil || !trail.isEmpty || !puffs.isEmpty
+            || now < showcaseUntil
+        guard !animated, let blank = Self.blank else {
+            shownPicture = nil
+            view.needsDisplay = true
+            return
+        }
+        let key = PictureKey()
+        draw(blank, size: view.bounds.size, key: key)
+        let picture = key.value
+        if picture == nil || picture != shownPicture { view.needsDisplay = true }
+        shownPicture = picture
+    }
+
+    private static let blank: CGContext? = {
+        let cg = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        cg?.clip(to: .zero)
+        return cg
+    }()
+
     /// 창 안에 펫과 동료를 그린다 (y 아래로). 창 가운데를 돌려 모서리마다 위쪽이 화면 안쪽을 보게 한다.
-    fileprivate func draw(_ cg: CGContext, size: CGSize) {
+    /// `key`를 주면 모습을 가르는 값을 모두 거기에 적는다. 그리는 것을 더하면 여기에도 적어야 화면이 멈추지 않는다.
+    fileprivate func draw(_ cg: CGContext, size: CGSize, key: PictureKey? = nil) {
         let display = displayProvider()
         let character = characterProvider()
         let theme = character.theme(themeProvider())
@@ -1269,6 +1291,20 @@ final class DesktopPet {
         // 모서리를 돌거나 끝에 붙으면 옆으로 긴 몸이 화면 밖으로 나가 잘린다. 나간 만큼 그리는 가운데를 안으로 옮긴다
         let nudge = inward(local, center: center, angle: angle)
         center = CGPoint(center.x + nudge.dx, center.y + nudge.dy)
+        if key == nil { paints += 1 }
+        if let key {
+            scene.note(in: key)
+            key.note(size.width, size.height, center.x, center.y, angle * 20, scale)
+            key.note(panel?.isKeyWindow == true)
+            key.note(String(describing: display))
+            switch display {
+            // 말풍선이 오르내린다
+            case .normal(.sleeping), .normal(.waiting): key.note(gait)
+            default: break
+            }
+            // 사용률 고리와 도는 색은 장면마다 다르다
+            if !frame.effects.isEmpty || (theme != .auto && theme != .natural) { key.comparable = false }
+        }
         /// 돌린 좌표의 점을 창 안 좌표로.
         let toView = { (p: CGPoint) in p.applying(CGAffineTransform(translationX: center.x, y: center.y).rotated(by: self.angle)) }
 
@@ -1328,9 +1364,10 @@ final class DesktopPet {
 
         // 발밑 그림자: 무대처럼 땅에 붙어 있게 보이고, 뛰면 작고 옅어진다. 떨어지거나 들려 있을 때는 그리지 않는다
         if free == nil || (drag == nil && modeProvider() == .pinned) {
-            let ground = inPanel(free ?? path(along: along).point)
+            let ground = besidePet(free ?? path(along: along).point)
             let shrink = max(0.4, 1 - lift / 120)
             let width = body.width * scale * 0.7 * shrink
+            key?.note(ground.x, ground.y, width, shrink)
             cg.saveGState()
             cg.translateBy(x: ground.x + nudge.dx, y: ground.y + nudge.dy)
             cg.rotate(by: free == nil ? angle : 0)
@@ -1377,14 +1414,15 @@ final class DesktopPet {
             let up = CGVector(dx: sin(spot.angle), dy: cos(spot.angle))
             let ground = spot.point
             let feetOnScreen = CGPoint(ground.x + up.dx * rise, ground.y + up.dy * rise)
-            var at = inPanel(feetOnScreen)
+            var at = besidePet(feetOnScreen)
             let inset = inward(buddyBody(companion), center: at, angle: spot.angle)
             at = CGPoint(at.x + inset.dx, at.y + inset.dy)
+            key?.note(at.x, at.y, spot.angle * 20)
             cg.saveGState()
             cg.translateBy(x: at.x, y: at.y)
             cg.rotate(by: spot.angle)
             GameFX.drawCompanion(companion, feet: .zero, height: buddyHeight, phase: buddyGait, moving: buddyMoving,
-                                 jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, cg)
+                                 jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, key: key, cg)
             cg.restoreGState()
             buddyGround = CGPoint(ground.x + inset.dx, ground.y - inset.dy)
             let middle = CGPoint(feetOnScreen.x + inset.dx + up.dx * buddyHeight / 2,
@@ -1407,8 +1445,9 @@ final class DesktopPet {
             let shift = inward(buddyBody(companion), center: toView(local), angle: angle)
             let inset = CGPoint(shift.dx, shift.dy).applying(CGAffineTransform(rotationAngle: -angle))
             local = CGPoint(local.x + inset.x, local.y + inset.y)
+            key?.note(local.x, local.y)
             GameFX.drawCompanion(companion, feet: local, height: buddyHeight, phase: buddyGait, moving: buddyMoving,
-                                 jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, cg)
+                                 jump: buddyJump, facing: buddyFacing, theme: themeProvider(), gesture: buddyGesture, key: key, cg)
             let view = toView(local)
             let onScreen = CGPoint(panel.frame.minX + view.x, panel.frame.maxY - view.y)
             buddyGround = drag == nil ? CGPoint(onScreen.x, onScreen.y - buddyHop) : nil
@@ -1437,19 +1476,6 @@ final class DesktopPet {
             bodyOnScreen = CGRect(x: panel.frame.minX + inView.minX, y: panel.frame.maxY - inView.maxY,
                                   width: inView.width, height: inView.height)
         }
-        // 쓰다듬은 하트는 머리 쪽(화면 안쪽)으로 피어오른다
-        let up = CGVector(dx: sin(angle), dy: -cos(angle))
-        for (n, pat) in pats.enumerated() {
-            let age = CGFloat(clock - pat.at)
-            if pat.buddy {
-                let top = inPanel(CGPoint(buddyOnScreen.midX, buddyOnScreen.midY))
-                drawHearts(from: CGPoint(top.x + up.dx * buddyHeight / 2, top.y + up.dy * buddyHeight / 2), up: up, age: age, seed: n,
-                           clock: clock, cg)
-            } else {
-                let middle = CGPoint(inView.midX, inView.midY), half = body.height * scale / 2
-                drawHearts(from: CGPoint(middle.x + up.dx * half, middle.y + up.dy * half), up: up, age: age, seed: n, clock: clock, cg)
-            }
-        }
         hintOnScreen = nil
         // 누른 뒤 방향키를 받는 동안에는 머리 바로 위에 조작법을 띄운다. 창은 펫보다 훨씬 커서 창 위쪽에 두면 펫과 떨어져 보인다.
         // 위에 자리가 없으면(천장, 화면 위 끝) 발 아래에 둔다
@@ -1464,6 +1490,7 @@ final class DesktopPet {
             if let panel {
                 hintOnScreen = CGRect(x: panel.frame.minX + box.minX, y: panel.frame.maxY - box.maxY, width: width, height: height)
             }
+            guard key == nil else { return }
             NSGraphicsContext.saveGraphicsState()
             NSColor.black.withAlphaComponent(0.6).setFill()
             NSBezierPath(roundedRect: box, xRadius: 10, yRadius: 10).fill()
@@ -1576,6 +1603,8 @@ enum DesktopPetCheck {
         var mode = DesktopPet.Mode.roam
         var grabbed = CGPoint.zero, destination = CGPoint.zero
         var worn: Set<Cosmetic> = []
+        var performed: [Trick] = []
+        pet.perform = { performed.append($0) }
         pet.displayProvider = { display }
         var tempo = 1.0
         pet.tempoProvider = { tempo }
@@ -1623,7 +1652,7 @@ enum DesktopPetCheck {
         pet.companionProvider = { Runner.dog.character }
         // RUNTIME_PET_SHEET에 --petdex-extract로 자른 폴더를 주면 그 그림 펫으로 본다 (왼쪽 달리기 줄 점검)
         if let folder = ProcessInfo.processInfo.environment["RUNTIME_PET_SHEET"], let rig = SheetRig(folder: URL(fileURLWithPath: folder)) {
-            let character = RunnerCharacter(key: "sheet:" + folder, name: "시트", sound: "시트", rig: FittedRig(rig), fixedTheme: .natural)
+            let character = RunnerCharacter(key: "sheet:" + folder, name: "시트", rig: FittedRig(rig), fixedTheme: .natural)
             pet.characterProvider = { character }
         }
         pet.show()
@@ -1732,7 +1761,7 @@ enum DesktopPetCheck {
                 let ground = pet.effectsForCheck.buddyGround ?? CGPoint(-1, -1)
                 check("모서리에서도 동료가 화면 안 길 위에 선다 (발 \(Int(ground.x - area.maxX)), \(Int(ground.y - area.minY)))",
                       ground.x <= area.maxX + 1 && ground.y >= area.minY - 1 && ground.x >= area.minX)
-                // 동료를 누르면 뛰고 하트가 핀다
+                // 동료를 누르면 뛴다
                 let buddy = pet.effectsForCheck.buddyBox
                 let tap = CGPoint(buddy.midX, buddy.midY)
                 pet.pointerForCheck = tap
@@ -1740,13 +1769,12 @@ enum DesktopPetCheck {
                 mouse(.leftMouseUp, at: tap)
             }),
             (0.12, {
-                check("동료를 누르면 뛰고 하트가 핀다 (\(Int(pet.effectsForCheck.buddyHop)), 하트 \(pet.effectsForCheck.pats))",
-                      pet.effectsForCheck.buddyHop > 5 && pet.effectsForCheck.pats == 1)
+                check("동료를 누르면 뛴다 (\(Int(pet.effectsForCheck.buddyHop)))", pet.effectsForCheck.buddyHop > 5)
                 let body = pet.bodyCenter
                 pet.pointerForCheck = body
                 mouse(.leftMouseDown, at: body)
                 mouse(.leftMouseUp, at: body)
-                check("펫을 누르면 쓰다듬고 하트가 핀다 (하트 \(pet.effectsForCheck.pats))", pet.effectsForCheck.pats == 2)
+                check("펫을 누르면 반긴다 (\(performed.map(\.rawValue)))", performed.last.map(Trick.petting.contains) == true)
                 // 동료는 펫을 따라 손 흔들고, 지쳐 앉고, 시무룩하고, 잔다. 따라잡느라 달리는 중이면 달리기를 먼저 한다
                 var waving = CharacterPose(activity: .stand, phase: 0)
                 waving.wave = 1.5
@@ -1886,7 +1914,7 @@ enum DesktopPetCheck {
                       effects.trail > 3 && effects.puffs > 0)
                 pet.snapshot(to: file.deletingPathExtension().appendingPathExtension("showcase.png"))
                 let body = pet.bodyFrame ?? .zero, panel = pet.panelFrame
-                check("펫 창이 꼬리·하트·동료가 들어가게 넉넉하다 (창 \(Int(panel.width)), 몸 \(Int(body.width)))",
+                check("펫 창이 꼬리·동료가 들어가게 넉넉하다 (창 \(Int(panel.width)), 몸 \(Int(body.width)))",
                       panel.width >= body.width * 3 || panel.height >= body.height * 3)
             }),
             (1.6, {
@@ -2124,7 +2152,7 @@ final class PetKeys {
 
 /// 꺼낸 펫이 한 자리에 머물 때 CPU를 얼마나 쓰는지 잰다 (배터리 점검). 상태마다 몸풀기 2초 뒤 `seconds`초를 잰다.
 enum DesktopPetCost {
-    static func run(seconds: Double) {
+    static func run(seconds: Double, all: Bool) {
         let pet = DesktopPet.shared
         var display = SpriteDisplay.normal(.sleeping)
         var mode = DesktopPet.Mode.pinned
@@ -2139,15 +2167,24 @@ enum DesktopPetCost {
             let system = Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1e6
             return user + system
         }
-        var states: [(String, CatState)] = [("쉬는 중", .sleeping), ("달리는 중", .running)]
+        var rows: [(name: String, state: CatState, character: RunnerCharacter?)] = all
+            ? MenuBarAudit.entries().map { ($0.id, .running, $0.character) }
+            : [("쉬는 중", .sleeping, nil), ("머물며 달리는 중", .running, nil)]
+        if all { mode = .roam }
+        // 커서가 가까우면 멈추거나 바쁘게 그려 값이 달라진다
+        pet.pointerForCheck = CGPoint(x: -100_000, y: -100_000)
+        if ProcessInfo.processInfo.environment["RUNTIME_PET_BUDDY"] != nil { pet.companionProvider = { Runner.dog.character } }
         func next() {
-            guard let (name, state) = states.first else { pet.hide(); exit(0) }
-            states.removeFirst()
+            guard !rows.isEmpty else { pet.hide(); exit(0) }
+            let (name, state, character) = rows.removeFirst()
             display = .normal(state)
+            if let character { pet.characterProvider = { character } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                let start = cpuTime()
+                let start = cpuTime(), work = SoakCheck.usage().instructions, painted = pet.paints
                 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-                    print(String(format: "%@: CPU %.2f%%", name, (cpuTime() - start) / seconds * 100))
+                    print(String(format: "%@: CPU %.2f%%, 명령 %.0f백만/초, 그리기 %.1f번/초, 메모리 %.0fMB", name,
+                                 (cpuTime() - start) / seconds * 100, (SoakCheck.usage().instructions - work) / seconds,
+                                 Double(pet.paints - painted) / seconds, SoakCheck.usage().megabytes))
                     next()
                 }
             }

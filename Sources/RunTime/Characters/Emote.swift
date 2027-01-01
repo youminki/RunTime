@@ -32,9 +32,4 @@ enum Emote {
         cg.draw(image, in: CGRect(x: -h / 2, y: -h / 2, width: h, height: h))
         cg.restoreGState()
     }
-
-    /// 움직이는 말풍선 (balloonHeart, balloonDots, balloonExclaim, balloonQuestion). `progress`로 프레임을 고른다.
-    static func animate(_ sheet: String, in cg: CGContext, around bounds: CGRect, progress: CGFloat, alpha: CGFloat = 1) {
-        GameFX.drawSprite(sheet, at: spot(bounds), height: size(cg) * 1.15, progress: progress, time: 0, alpha: alpha, cg)
-    }
 }

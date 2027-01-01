@@ -69,7 +69,6 @@ struct PopoverView: View {
     private func stage(height: CGFloat) -> some View {
         RunnerStage(display: display, character: settings.character, theme: settings.spriteTheme,
                     onPet: performTrick,
-                    trickRequest: page.trick,
                     stageAction: page.stageAction,
                     claudeFinished: engine.turnEnded.eraseToAnyPublisher(), tempo: engine.tempo,
                     reactions: engine.reacted.eraseToAnyPublisher(), height: height,
@@ -283,11 +282,6 @@ struct PopoverView: View {
         case .alert: return "한도 임박"
         case .straining(let state, let critical): return "\(state.label) · \(critical ? "한도 임박" : "지침")"
         }
-    }
-
-    private func play(_ trick: Trick) {
-        page.trick = TrickRequest(trick: trick)
-        performTrick(trick)
     }
 
     // MARK: 러너 고르기
@@ -700,7 +694,6 @@ final class PopoverPage: ObservableObject {
 
     @Published var showsRunners = false
     @Published var section: Section = .pets
-    @Published var trick: TrickRequest?
     /// 펫 카드에서 누른 간식 주기·포토카드. 무대가 받아 그 자리에서 한다.
     @Published var stageAction: StageAction?
 }

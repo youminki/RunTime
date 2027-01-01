@@ -69,6 +69,8 @@ enum MainPage: String, CaseIterable {
 
 /// 창 안의 이동 기록. Finder·시스템 설정처럼 뒤로·앞으로를 쓴다.
 final class MainNavigator: ObservableObject {
+    /// 창을 막 띄우는 중. 목록이 긴 화면은 창이 뜬 다음에 그려, 누른 뒤 한참 아무 반응이 없어 보이지 않게 한다.
+    @Published var opening = false
     @Published private(set) var page: MainPage = .usage {
         didSet { HangWatch.note(screen: page.title) }
     }
@@ -248,6 +250,8 @@ struct MainWindowView: View {
                 Group {
                     if kept == .workLog {
                         WorkLogView(store: .shared, page: workLogPage, isActive: shown, openOverdue: openOverdue)
+                    } else if kept == .design, navigator.opening {
+                        Color.clear
                     } else if kept == .design {
                         DesignHistoryView(sync: .shared, settings: .shared, page: designPage, isActive: shown)
                     } else {

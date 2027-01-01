@@ -324,7 +324,7 @@ CFFIXED_USER_HOME=<예시 폴더> scripts/make-game-gif.sh  # 달리기·비행 
 - 기본 펫 5종은 pzUH(GameArt2D)의 CC0 그림입니다. 원본은 `Sources/RunTime/Assets/Pets/CREDITS.txt`에 있습니다.
 - 앱 아이콘과 README 그림의 짱구, 부리부리 대마왕은 Petdex 사용자가 올린 팬아트입니다. 원작은 『짱구는 못말려』(우스이 요시토)입니다.
 - 도트 배경은 OpenGameArt의 CC0 그림을 무대 크기로 잘라 썼습니다. 작가와 원본은 `Sources/RunTime/Assets/Scenes/CREDITS.txt`에 있습니다.
-- 꾸미기 효과, 말풍선, 코인 사탕, 새·슬라임, 비행 블록은 OpenGameArt의 CC0 그림입니다. 작가와 원본은 `Sources/RunTime/Assets/FX/CREDITS.txt`, `Sources/RunTime/Assets/Game/CREDITS.txt`에 있습니다.
+- 상태 말풍선, 슬라임, 비행 블록은 OpenGameArt의 CC0 그림입니다. 작가와 원본은 `Sources/RunTime/Assets/FX/CREDITS.txt`, `Sources/RunTime/Assets/Game/CREDITS.txt`에 있습니다.
 - 펫 만들기는 FLUX.2 klein 4B(Black Forest Labs, Apache 2.0)를 mflux(MIT)로 돌리고, 그림을 시트로 묶는 스크립트는 OpenAI hatch-pet(Apache 2.0)에서 가져왔습니다. `Sources/RunTime/Assets/PetMaker/CREDITS.txt`에 있습니다.
 - 달리기 게임의 장애물 간격과 속도 규칙은 [Chromium T-Rex Runner](https://chromium.googlesource.com/chromium/src/+/main/components/neterror/resources/)(BSD 3-Clause)를 따랐습니다.
 - 게임 그림과 효과음은 Kenney의 [Pixel Platformer](https://kenney.nl/assets/pixel-platformer), [Digital Audio](https://kenney.nl/assets/digital-audio), [Music Jingles](https://kenney.nl/assets/music-jingles), [Interface Sounds](https://kenney.nl/assets/interface-sounds)(CC0)입니다.

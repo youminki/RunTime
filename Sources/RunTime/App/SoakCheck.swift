@@ -5,7 +5,7 @@ import UsageCore
 /// 오래 켜 두기 점검 (`--soak-check [분]`): 들쭉날쭉한 속도로 단계를 계속 바꾸며 메뉴바 러너와 꺼낸 펫을 함께 돌려,
 /// 메모리가 쌓이는지, 펫이 화면 밖으로 나가거나 멈추는지, CPU를 얼마나 쓰는지 본다.
 enum SoakCheck {
-    private struct Usage {
+    struct Usage {
         let megabytes: Double
         let cpuSeconds: Double
         /// 실행한 명령 수(백만). CPU 시간은 다른 일로 바쁠 때 클럭이 올라 짧아지므로 일의 양은 이것으로 견준다.
@@ -19,7 +19,7 @@ enum SoakCheck {
         var character = Runner.cat.character
         // RUNTIME_PET_SHEET에 --petdex-extract로 자른 폴더를 주면 그 그림 펫으로 본다
         if let folder = ProcessInfo.processInfo.environment["RUNTIME_PET_SHEET"], let rig = SheetRig(folder: URL(fileURLWithPath: folder)) {
-            character = RunnerCharacter(key: "sheet:" + folder, name: "시트", sound: "시트", rig: FittedRig(rig), fixedTheme: .natural)
+            character = RunnerCharacter(key: "sheet:" + folder, name: "시트", rig: FittedRig(rig), fixedTheme: .natural)
         }
         var display = SpriteDisplay.normal(.standing), tempo = 1.0
         pet.displayProvider = { display }
@@ -105,7 +105,7 @@ enum SoakCheck {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private static func usage() -> Usage {
+    static func usage() -> Usage {
         var vm = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         _ = withUnsafeMutablePointer(to: &vm) {

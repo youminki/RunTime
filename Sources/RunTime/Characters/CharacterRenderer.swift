@@ -12,6 +12,17 @@ struct CharacterTransform {
     var pivotAtCenter = false
 }
 
+/// 다음 장면이 지금 보이는 것과 같은지 견주는 열쇠. 자리는 눈에 띄지 않을 만큼(1/20) 어림한다.
+final class PictureKey {
+    private var hasher = Hasher()
+    var comparable = true
+
+    func note(_ values: CGFloat...) { values.forEach { hasher.combine(($0 * 20).rounded()) } }
+    func note<T: Hashable>(_ value: T) { hasher.combine(value) }
+    /// 견줄 수 없는 장면이면 nil.
+    var value: Int? { comparable ? hasher.finalize() : nil }
+}
+
 /// 장면 하나를 미리 쌓아 둔 것. 그리기 전에 크기(그림자·효과 위치)를 알 수 있다.
 struct CharacterScene {
     let parts: [Part]
@@ -91,6 +102,18 @@ struct CharacterScene {
             .concatenating(CGAffineTransform(translationX: pivot.x + transform.offset.x,
                                              y: pivot.y + transform.offset.y))
             .concatenating(fit)
+    }
+
+    /// 그려질 그림과 자리를 적는다. 그림이 아닌 도형은 견줄 수 없어 늘 다르다고 적는다.
+    func note(in print: PictureKey) {
+        let t = affine
+        print.note(t.a, t.b, t.c, t.d, t.tx, t.ty)
+        for part in parts {
+            guard let image = part.image else { print.comparable = false; return }
+            print.note(ObjectIdentifier(image))
+            print.note(part.imageRect.minX, part.imageRect.minY, part.imageRect.width, part.imageRect.height, part.imageRotation)
+            print.note(part.imageMirrored)
+        }
     }
 
     func draw(in cg: CGContext, look baseLook: CharacterLook) {

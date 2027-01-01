@@ -127,8 +127,9 @@ final class SpriteAnimator {
     func performRandom() {
         guard let display else { return }
         let awake = livelinessProvider() == .calm ? Trick.calm : Pace.isNight(Date()) ? Trick.night : Trick.awake
-        let candidates = (display.isAsleep ? Trick.asleep : awake).filter { $0 != lastIdleTrick }
-        guard let trick = candidates.randomElement() else { return }
+        let choices = display.isAsleep ? Trick.asleep : awake
+        // 고를 것이 하나뿐이면 같은 동작이라도 한다
+        guard let trick = choices.filter({ $0 != lastIdleTrick }).randomElement() ?? choices.first else { return }
         lastIdleTrick = trick
         perform(trick)
     }

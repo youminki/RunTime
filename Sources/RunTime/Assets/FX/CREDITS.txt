@@ -4,7 +4,6 @@ http://creativecommons.org/publicdomain/zero/1.0/
 
 balloon*       Game Dev Alliance https://opengameart.org/content/animated-emote-bubbles
 emote/         Kenney           https://opengameart.org/content/emotes-pack (Pixel Style 1)
-bird*          Mantis           https://opengameart.org/content/update-animated-birds-character-sheet
 slime          Graveheartart    https://opengameart.org/content/kawaii-slime-sprites
 
-꼬리·발먼지·부딪힘과 동작 효과(하트, 별, 연기, 사탕 등)는 이 앱이 직접 그린 도트 그림이다 (Game/PixelFX.swift).
+꼬리·발먼지·부딪힘과 게임 효과(하트, 별, 연기, 사탕 등)는 이 앱이 직접 그린 도트 그림이다 (Game/PixelFX.swift).

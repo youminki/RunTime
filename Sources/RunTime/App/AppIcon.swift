@@ -24,7 +24,7 @@ enum AppIcon {
 
     private static func character(_ folder: URL) -> RunnerCharacter? {
         SheetRig(folder: folder).map {
-            RunnerCharacter(key: folder.lastPathComponent, name: "", sound: "", rig: FittedRig($0), fixedTheme: .natural)
+            RunnerCharacter(key: folder.lastPathComponent, name: "", rig: FittedRig($0), fixedTheme: .natural)
         }
     }
 

@@ -18,7 +18,6 @@ struct CustomRunner: Codable, Identifiable, Equatable {
 struct RunnerCharacter {
     let key: String
     let name: String
-    let sound: String
     let rig: CharacterRig
     /// 그림 러너는 자동일 때 원본 색을 그대로 쓴다. 실루엣이면 nil이라 설정 색을 따른다.
     let fixedTheme: SpriteTheme?
@@ -41,13 +40,13 @@ struct RunnerCharacter {
 
 extension Runner {
     var character: RunnerCharacter {
-        RunnerCharacter(key: rawValue, name: displayName, sound: sound, rig: rig, fixedTheme: .natural)
+        RunnerCharacter(key: rawValue, name: displayName, rig: rig, fixedTheme: .natural)
     }
 }
 
 extension CustomRunner {
     var character: RunnerCharacter {
-        RunnerCharacter(key: "custom.\(id).\(silhouette)", name: name, sound: name, rig: CustomRig(runner: self),
+        RunnerCharacter(key: "custom.\(id).\(silhouette)", name: name, rig: CustomRig(runner: self),
                         fixedTheme: silhouette ? nil : .natural)
     }
 }

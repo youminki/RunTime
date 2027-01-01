@@ -172,7 +172,6 @@ extension GameSession {
             frame.transform.rotation = CGFloat(game.moveDirection) * 0.08
         case .over:
             frame = MotionFrame(pose: CharacterPose(activity: .sit, phase: CGFloat(time / 1.1), mouthOpen: true))
-            frame.effects = [.dizzyStars(CGFloat(time.truncatingRemainder(dividingBy: 1)))]
         }
 
         let gameScale = scale(for: character)
