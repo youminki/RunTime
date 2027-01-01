@@ -78,6 +78,8 @@ enum SheetFrames {
         let counts: [String: Int]
         /// 기준 칸과 자리가 다른 줄의 [x, y, w, h]. 기준 칸의 왼쪽 위에서 잰 출력 픽셀이다.
         var rects: [String: [Int]]?
+        /// 자르는 방식의 판. 지금 판(`PetdexAtlas.version`)보다 낮으면 시트를 다시 받아 자른다.
+        var version: Int?
     }
 
     /// 한 줄의 프레임과, 모든 프레임에서 그림이 있는 영역을 합친 것 (이미지 크기에 대한 비율, 위가 0).
@@ -364,6 +366,8 @@ enum PetdexAtlas {
         }
     }
 
+    /// 자른 결과가 달라지게 고치면 올린다. 받아 둔 펫은 다음에 목록을 받을 때 한 번 다시 자른다.
+    static let version = 2
     private static let columns = 8
     private static let cell = (w: 192, h: 208)
     private static let alphaThreshold: UInt8 = 40
@@ -389,8 +393,59 @@ enum PetdexAtlas {
         return [9, 11].contains { rows in h % rows == 0 && w * rows * cell.h == h * columns * cell.w }
     }
 
+    /// 배경을 지우지 않고 올린 시트. 그린 칸이 모두 같은 색 네모로 채워져 있을 때만 바깥에서 이어진 그 색을 비운다.
+    /// 한 칸이라도 아니면 네모난 몸을 가진 펫으로 보고 그대로 둔다. 안쪽의 같은 색은 남는다.
+    private static func clearBackground(_ pixels: UnsafeMutablePointer<UInt8>, width: Int, height: Int, cellW: Int, cellH: Int) -> Bool {
+        typealias Pixel = UnsafeMutablePointer<UInt8>
+        func distance(_ a: Pixel, _ b: (Int, Int, Int)) -> Int { abs(Int(a[0]) - b.0) + abs(Int(a[1]) - b.1) + abs(Int(a[2]) - b.2) }
+        var painted: [(left: Int, top: Int)] = []
+        var key: (Int, Int, Int)?
+        for top in stride(from: 0, to: height - cellH + 1, by: cellH) {
+            for left in stride(from: 0, to: width - cellW + 1, by: cellW) {
+                var box: Box?
+                for y in 0..<cellH {
+                    for x in 0..<cellW where pixels[((top + y) * width + left + x) * 4 + 3] > alphaThreshold {
+                        box = Box(minX: x, minY: y, maxX: x, maxY: y).union(box)
+                    }
+                }
+                guard let box else { continue }
+                // 테두리는 번져 있을 수 있어 조금 안쪽을 본다
+                let inset = 3
+                guard box.maxX - box.minX > inset * 4, box.height > inset * 4 else { return false }
+                for (x, y) in [(box.minX + inset, box.minY + inset), (box.maxX - inset, box.minY + inset),
+                               (box.minX + inset, box.maxY - inset), (box.maxX - inset, box.maxY - inset)] {
+                    let p = pixels + ((top + y) * width + left + x) * 4
+                    let wanted = key ?? (Int(p[0]), Int(p[1]), Int(p[2]))
+                    key = wanted
+                    guard p[3] >= 250, distance(p, wanted) < 36 else { return false }
+                }
+                painted.append((left, top))
+            }
+        }
+        guard let key else { return false }
+        for (left, top) in painted {
+            var visited = [Bool](repeating: false, count: cellW * cellH)
+            var stack: [Int] = []
+            for x in 0..<cellW { stack += [x, (cellH - 1) * cellW + x] }
+            for y in 0..<cellH { stack += [y * cellW, y * cellW + cellW - 1] }
+            while let index = stack.popLast() {
+                guard !visited[index] else { continue }
+                visited[index] = true
+                let x = index % cellW, y = index / cellW
+                let p = pixels + ((top + y) * width + left + x) * 4
+                guard p[3] < 250 || distance(p, key) < 36 else { continue }
+                p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 0
+                if x > 0 { stack.append(index - 1) }
+                if x < cellW - 1 { stack.append(index + 1) }
+                if y > 0 { stack.append(index - cellW) }
+                if y < cellH - 1 { stack.append(index + cellW) }
+            }
+        }
+        return true
+    }
+
     static func extract(from source: CGImageSource, to folder: URL) throws {
-        guard isSupported(source), let sheet = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        guard isSupported(source), var sheet = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw ExtractError.unsupportedSize
         }
         let W = sheet.width, H = sheet.height
@@ -402,13 +457,17 @@ enum PetdexAtlas {
         else { throw ExtractError.saveFailed }
         context.draw(sheet, in: CGRect(x: 0, y: 0, width: W, height: H))
 
+        if clearBackground(pixels, width: W, height: H, cellW: cellW, cellH: cellH), let cleared = context.makeImage() { sheet = cleared }
+
         // 비트맵 메모리는 첫 줄이 그림의 맨 위다
+        var inked: [Int: Int] = [:]
         func box(row: Int, column: Int) -> Box? {
             var found: Box?
             for y in row * cellH ..< min((row + 1) * cellH, H) {
                 for x in column * cellW ..< min((column + 1) * cellW, W) where pixels[(y * W + x) * 4 + 3] > alphaThreshold {
                     found = Box(minX: x - column * cellW, minY: y - row * cellH,
                                 maxX: x - column * cellW, maxY: y - row * cellH).union(found)
+                    inked[row, default: 0] += 1
                 }
             }
             return found
@@ -464,6 +523,17 @@ enum PetdexAtlas {
             return CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)
         }
         let base = padded(shared)
+        // 키로만 맞추면 달리거나 웅크려 낮아진 몸이 선 키만큼 부푼다. 칠한 넓이가 서 있을 때와 비슷해지는 배율을 쓰되 칸은 넘지 않는다
+        func zoom(_ name: String, _ r: CGRect, frameH: Int) -> CGFloat {
+            let full = CGFloat(frameH) / r.height
+            func ink(_ name: String) -> CGFloat {
+                guard let row = sources[name]?.row, let count = scanned[name]?.columns.count, count > 0 else { return 0 }
+                return CGFloat(inked[row] ?? 0) / CGFloat(count)
+            }
+            guard let idleBox, ink("idle") > 0, ink(name) > 0 else { return full }
+            let standing = CGFloat(frameH) / padded(idleBox).height
+            return min(full, max(standing, standing * (ink("idle") / ink(name)).squareRoot()))
+        }
         // 프레임 높이는 내 러너와 같은 기준으로 줄여 메모리를 아낀다
         let frameH = min(CustomRunnerStore.maxFrameHeight, Int(base.height))
         let s = CGFloat(frameH) / base.height
@@ -475,8 +545,8 @@ enum PetdexAtlas {
             let rowBox = name == "run" ? runBox : scanned[name]?.box
             if perRow, let rowBox {
                 let r = padded(rowBox)
-                let k = CGFloat(frameH) / r.height
-                crops[name] = (r, CGSize(width: r.width * k, height: CGFloat(frameH)))
+                let k = zoom(name, r, frameH: frameH)
+                crops[name] = (r, CGSize(width: r.width * k, height: r.height * k))
                 frameW = max(frameW, Int((r.width * k).rounded(.up)))
             } else if !perRow, ["runLeft", "sad", "wait", "wave", "jump", "review"].contains(name), let rowBox {
                 // 서 있기·달리기보다 넓게 그린 줄(누운 자세, 머리 위 표시, 든 손)은 칸을 넓히되 배율은 그대로 둔다
@@ -529,7 +599,7 @@ enum PetdexAtlas {
         counts["jump"] = counts["jump"] ?? 0
         counts["review"] = counts["review"] ?? 0
         counts["runLeft"] = counts["runLeft"] ?? 0
-        let meta = SheetFrames.Meta(w: frameW, h: frameH, counts: counts, rects: rects.isEmpty ? nil : rects)
+        let meta = SheetFrames.Meta(w: frameW, h: frameH, counts: counts, rects: rects.isEmpty ? nil : rects, version: version)
         try JSONEncoder().encode(meta).write(to: folder.appendingPathComponent("frames.json"))
     }
 }

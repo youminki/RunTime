@@ -1499,7 +1499,9 @@ final class DesktopPet {
 
 /// 키를 받을 수 있는 테두리 없는 창. 앱을 앞으로 가져오지 않는다.
 private final class PetPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    /// RUNTIME_PET_NO_KEYS를 주면 점검이 키보드를 가져가지 않는다. 쓰던 앱에 치는 글이 새지 않고, 여러 펫을 나란히 볼 수 있다.
+    private static let takesKeys = ProcessInfo.processInfo.environment["RUNTIME_PET_NO_KEYS"] == nil
+    override var canBecomeKey: Bool { Self.takesKeys }
     override var canBecomeMain: Bool { false }
     /// 펫이 가장자리에 붙으면 정사각형 창의 일부가 화면이나 메뉴바 밖으로 나간다. 시스템이 창을 안쪽으로 밀어 넣으면
     /// 펫이 천장·벽에서 떨어져 떠 보여서 놓은 자리 그대로 둔다.

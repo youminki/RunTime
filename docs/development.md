@@ -390,6 +390,7 @@ Claude Code는 macOS에서 OAuth 토큰을 키체인 항목 `Claude Code-credent
 | `--petdex-names [묶음 수]` | Petdex 목록을 받고 공식 이름표에 없는 이름을 Claude로 다듬어 바뀐 이름을 출력 |
 | `--pet-import [폴더 또는 zip]` | `~/.codex/pets`·`~/.petdex/pets`에서 찾은 펫을 적고, 경로를 주면 가져오기 |
 | `--soak-check [분]` | 메뉴바 러너와 꺼낸 펫을 오래(안 주면 10분) 돌리며 메모리·CPU, 화면 밖으로 나감, 멈춤을 잼. 릴리스 빌드로 잰다 |
+| `--desktop-pet-check <png>` | 꺼낸 펫을 1분쯤 움직여 보며 걷기·벽·말풍선·메뉴 등을 확인. `RUNTIME_PET_SHEET=<--petdex-extract로 자른 폴더>`면 그 펫으로, `RUNTIME_PET_NO_KEYS=1`이면 키보드를 가져가지 않음. 나란히 돌릴 때는 네 개까지 (더 띄우면 시작이 늦어 벽에 닿은 채 시험하게 됨) |
 | `--pet-cost [초] [all]` | 꺼낸 펫의 CPU, 명령 수, 1초에 그린 횟수, 메모리를 잼. `all`이면 펫마다 달리며 잼 (`RUNTIME_PET_BUDDY=1`이면 동료와 함께) |
 | `--park-check` | 창을 닫은 뒤 피그마 기록을 메모리에서 내려놓고 다시 읽어도 같은지, 읽는 중에 고친 설정이 남는지 봄. `RUNTIME_DESIGN_HISTORY`로 사본을 가리키고 씀 |
 | `--pet-loops <out.png> [자른 폴더들이 든 폴더]` | 펫마다 되풀이하는 장면과 쓰지 않는 줄, 거꾸로 달리는 시트인지 적고 상태별 모습을 그림. 폴더를 안 주면 받아 둔 펫 |
