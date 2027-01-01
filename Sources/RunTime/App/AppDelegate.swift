@@ -786,8 +786,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 앱이 앞에 나오지 않은 채 뜨는 창이라 macOS가 바깥 클릭을 놓칠 때가 있다. 다른 앱과 이 앱의 다른 창을 누른 것을 직접 받아 닫는다.
     private func watchOutsideClicks() {
         stopWatchingOutsideClicks()
-        // 왼쪽 단추는 뗄 때 본다. 누를 때 닫으면 Finder에서 그림을 끌어다 놓을 수 없다
-        let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+        // 왼쪽 단추는 뗄 때 닫는다. 누를 때 닫으면 Finder에서 그림을 끌어다 놓을 수 없다.
+        // 창을 연 클릭의 떼는 신호도 여기로 오므로, 연 뒤에 바깥에서 새로 누른 것만 센다
+        var pressedOutside = false
+        let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            if event.type == .leftMouseDown { pressedOutside = true; return }
+            if event.type == .leftMouseUp, !pressedOutside { return }
+            pressedOutside = false
             guard let self, self.popover?.contentViewController?.view.window?.frame.contains(NSEvent.mouseLocation) != true else { return }
             self.closeByOutsideClick()
         }
