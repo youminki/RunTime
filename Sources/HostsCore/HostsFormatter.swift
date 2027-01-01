@@ -152,6 +152,22 @@ public enum LineDiff {
         return result
     }
 
+    /// 바꾼 줄 수. 고친 줄은 뺀 줄과 더한 줄로 나뉘어 나오므로, 붙어 있는 묶음마다 많은 쪽으로 한 번만 센다.
+    public static func count(from old: String, to new: String) -> Int {
+        var total = 0, removed = 0, added = 0
+        for change in changes(from: old, to: new) {
+            switch change.kind {
+            case .removed: removed += 1
+            case .added: added += 1
+            case .same:
+                total += max(removed, added)
+                removed = 0
+                added = 0
+            }
+        }
+        return total + max(removed, added)
+    }
+
     private static func lcs(_ a: [String], _ b: [String]) -> [Change] {
         var table = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
         for i in stride(from: a.count - 1, through: 0, by: -1) {

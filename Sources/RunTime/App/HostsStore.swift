@@ -53,7 +53,7 @@ final class HostsStore: ObservableObject {
         issues = HostsDoctor.issues(in: draft)
         sections = draft.sections
         organizedText = HostsFormatter.organized(draft).text
-        changedLines = draft == saved ? 0 : LineDiff.changes(from: saved.text, to: draft.text).filter { $0.kind != .same }.count
+        changedLines = draft == saved ? 0 : LineDiff.count(from: saved.text, to: draft.text)
         expired = draft.expired(on: Self.today())
     }
     private var isSystem: Bool { Self.url.path == "/etc/hosts" }

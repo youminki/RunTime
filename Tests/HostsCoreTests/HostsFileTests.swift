@@ -234,6 +234,13 @@ private let sample = """
         let changes = LineDiff.changes(from: "a\nb\nc", to: "a\nx\nc")
         #expect(changes.map(\.kind) == [.same, .removed, .added, .same])
     }
+
+    @Test func countsEditedLineOnce() {
+        #expect(LineDiff.count(from: "a\nb\nc", to: "a\nb\nc") == 0)
+        #expect(LineDiff.count(from: "a\nb\nc", to: "a\n#b\nc") == 1)
+        #expect(LineDiff.count(from: "a\nb\nc\nd", to: "#a\nb\n#c\nd\ne") == 3)
+        #expect(LineDiff.count(from: "a\nb\nc", to: "a\nc") == 1)
+    }
 }
 
 @Suite struct HostsToolsTests {
