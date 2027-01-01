@@ -306,9 +306,6 @@ final class DesktopPet {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let view = PetView(frame: NSRect(x: 0, y: 0, width: side, height: side))
         view.pet = self
-        // 넓은 색 화면에서는 한 점이 16비트 실수라 그리는 값이 두 배로 든다. 펫 그림은 8비트다
-        view.wantsLayer = true
-        view.layer?.contentsFormat = .RGBA8Uint
         panel.contentView = view
         self.panel = panel
         self.view = view
@@ -1787,7 +1784,7 @@ enum DesktopPetCheck {
                 check("동료가 펫의 손 흔들기·앉기·시무룩·잠을 따라 한다", follows)
             }),
             (0.3, {
-                pet.snapshot(to: file.deletingPathExtension().appendingPathExtension("hearts.png"))
+                pet.snapshot(to: file.deletingPathExtension().appendingPathExtension("petted.png"))
                 pet.pointerForCheck = away
                 pet.menu(open: true)
                 display = .normal(.dashing)

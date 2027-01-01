@@ -12,6 +12,29 @@ struct CharacterTransform {
     var pivotAtCenter = false
 }
 
+/// 압축을 푼 프레임을 잡아 둔다. 메모리가 모자라면 시스템이 푼 그림을 비워, 그릴 때마다 PNG를 다시 풀게 된다.
+enum DecodedFrames {
+    private static let cache: NSCache<CGImage, CGImage> = {
+        let cache = NSCache<CGImage, CGImage>()
+        cache.totalCostLimit = 8 << 20
+        return cache
+    }()
+
+    static func image(_ source: CGImage) -> CGImage {
+        // 큰 그림은 몇 장만으로 자리를 다 차지한다
+        guard source.width * source.height <= 300 * 300 else { return source }
+        if let found = cache.object(forKey: source) { return found }
+        let space = source.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
+        guard let cg = CGContext(data: nil, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return source }
+        cg.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        guard let decoded = cg.makeImage() else { return source }
+        cache.setObject(decoded, forKey: source, cost: decoded.bytesPerRow * decoded.height)
+        return decoded
+    }
+}
+
 /// 다음 장면이 지금 보이는 것과 같은지 견주는 열쇠. 자리는 눈에 띄지 않을 만큼(1/20) 어림한다.
 final class PictureKey {
     private var hasher = Hasher()
@@ -189,7 +212,7 @@ struct CharacterScene {
             cg.fill(box)
             cg.endTransparencyLayer()
         } else if look.rich {
-            cg.draw(image, in: box)
+            cg.draw(DecodedFrames.image(image), in: box)
         } else {
             cg.beginTransparencyLayer(auxiliaryInfo: nil)
             cg.draw(image, in: box)
