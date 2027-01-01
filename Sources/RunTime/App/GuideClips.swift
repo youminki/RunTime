@@ -173,8 +173,8 @@ enum GuideClips {
                          action: { palette.query = "ㅇ" }, hold: 0.9),
                 ClipStep(step: 0, camera: CGRect(x: 0, y: 0, width: 520, height: 325), target: CGRect(x: 4, y: 4, width: 512, height: 34),
                          action: { palette.query = "ㅇㅉ" }, hold: 1.6),
-                ClipStep(step: 1, camera: CGRect(x: 0, y: 0, width: 520, height: 325), target: CGRect(x: 4, y: 50, width: 495, height: 34), hold: 2.0),
-                ClipStep(step: 2, camera: CGRect(x: 0, y: 0, width: 520, height: 325), target: CGRect(x: 4, y: 50, width: 495, height: 34),
+                ClipStep(step: 1, camera: CGRect(x: 0, y: 0, width: 520, height: 325), target: CGRect(x: 4, y: 50, width: 508, height: 34), hold: 2.0),
+                ClipStep(step: 2, camera: CGRect(x: 0, y: 0, width: 520, height: 325), target: CGRect(x: 4, y: 50, width: 508, height: 34),
                          cursor: CGPoint(x: 250, y: 66), click: true, hold: 1.8),
             ])
 
@@ -184,17 +184,23 @@ enum GuideClips {
             { holder.image = NSImage(contentsOfFile: "\(stills)/\(name).png") }
         }
         holder.image = NSImage(contentsOfFile: "\(stills)/clip-1-default.png")
+        // 띠는 찍은 모니터 너비만큼 길다. 오른쪽 단추는 끝에서 잰다
+        let strip = holder.image?.representations.first.map { CGSize(width: $0.pixelsWide / 2, height: $0.pixelsHigh / 2) } ?? CGSize(width: 1512, height: 446)
         let band = CGRect(x: 0, y: 0, width: 800, height: 411)
+        let firstCard = CGRect(x: 43, y: 60, width: 227, height: 350)
         let clipboard = Clip(
-            id: "clipboard", size: CGSize(width: 1080, height: 446), scale: 3, appearance: .darkAqua,
+            id: "clipboard", size: strip, scale: 3, appearance: .darkAqua,
             frame: CGSize(width: 720, height: 370), animated: false,
             content: AnyView(ClipStillView(holder: holder)),
             steps: [
-                ClipStep(step: 0, camera: band, target: CGRect(x: 40, y: 90, width: 230, height: 320), hold: 2.0),
-                ClipStep(step: 1, camera: band, target: CGRect(x: 40, y: 90, width: 230, height: 320), cursor: CGPoint(x: 160, y: 250), click: true, hold: 1.8),
-                ClipStep(step: 2, camera: band, target: CGRect(x: 14, y: 56, width: 580, height: 34), action: still("clip-5-filter-link"), hold: 2.0),
-                ClipStep(step: 3, camera: band, target: CGRect(x: 14, y: 8, width: 330, height: 40), action: still("clip-3-choseong-search"), hold: 2.4),
-                ClipStep(step: 4, camera: band, target: CGRect(x: 40, y: 90, width: 230, height: 320), action: still("clip-6-pinboard"), hold: 2.0),
+                ClipStep(step: 0, camera: band, target: firstCard, hold: 2.0),
+                ClipStep(step: 1, camera: band, target: firstCard, cursor: CGPoint(x: 160, y: 250), click: true, hold: 1.8),
+                ClipStep(step: 2, camera: band.offsetBy(dx: strip.width - band.width, dy: 0), target: CGRect(x: strip.width - 118, y: 12, width: 76, height: 32),
+                         cursor: CGPoint(x: strip.width - 77, y: 30), click: true, action: still("clip-5-filter-link"), hold: 0.9),
+                ClipStep(step: 2, camera: band, target: CGRect(x: 43, y: 60, width: 468, height: 350), hold: 1.6),
+                ClipStep(step: 3, camera: band, target: CGRect(x: 222, y: 12, width: 324, height: 32), action: still("clip-3-choseong-search"), hold: 2.4),
+                ClipStep(step: 4, camera: band, target: CGRect(x: 82, y: 13, width: 76, height: 30), cursor: CGPoint(x: 116, y: 30), click: true,
+                         action: still("clip-6-pinned"), hold: 2.0),
             ])
 
         // 사용량 창: 어두운 바탕 가운데에 놓는다
@@ -245,9 +251,9 @@ enum GuideClips {
                 .frame(width: window.width, height: window.height)),
             steps: [
                 ClipStep(step: 0, camera: cam(73, 120, width: 900), target: CGRect(x: 85, y: 382, width: 196, height: 34), cursor: CGPoint(x: 170, y: 399), hold: 2.2),
-                ClipStep(step: 1, camera: cam(310, 20, width: 720), target: CGRect(x: 760, y: 172, width: 250, height: 38), cursor: CGPoint(x: 885, y: 191), hold: 2.4),
-                ClipStep(step: 2, camera: cam(310, 20, width: 720), target: CGRect(x: 756, y: 244, width: 255, height: 38), cursor: CGPoint(x: 970, y: 262), hold: 2.6),
-                ClipStep(step: 3, camera: cam(310, 20, width: 720), target: CGRect(x: 832, y: 104, width: 176, height: 36), cursor: CGPoint(x: 920, y: 121), hold: 2.4),
+                ClipStep(step: 1, camera: cam(310, 20, width: 720), target: CGRect(x: 752, y: 168, width: 241, height: 28), cursor: CGPoint(x: 870, y: 182), hold: 2.4),
+                ClipStep(step: 2, camera: cam(310, 20, width: 720), target: CGRect(x: 746, y: 228, width: 247, height: 34), cursor: CGPoint(x: 957, y: 247), hold: 2.6),
+                ClipStep(step: 3, camera: cam(310, 20, width: 720), target: CGRect(x: 826, y: 100, width: 167, height: 33), cursor: CGPoint(x: 920, y: 118), hold: 2.4),
             ])
 
         // 피그마 연결
@@ -261,9 +267,9 @@ enum GuideClips {
                 .frame(width: window.width, height: window.height)),
             steps: [
                 ClipStep(step: 0, camera: cam(73, 198, width: 900), target: CGRect(x: 85, y: 453, width: 196, height: 34), cursor: CGPoint(x: 170, y: 470), hold: 2.2),
-                ClipStep(step: 1, camera: cam(310, 60, width: 720), target: CGRect(x: 820, y: 148, width: 190, height: 34), cursor: CGPoint(x: 910, y: 165), hold: 2.6),
-                ClipStep(step: 2, camera: cam(310, 230, width: 720), target: CGRect(x: 706, y: 386, width: 302, height: 34), cursor: CGPoint(x: 970, y: 403), hold: 2.6),
-                ClipStep(step: 3, camera: cam(310, 170, width: 720), target: CGRect(x: 898, y: 268, width: 76, height: 36), cursor: CGPoint(x: 936, y: 287), hold: 2.6),
+                ClipStep(step: 1, camera: cam(310, 60, width: 720), target: CGRect(x: 812, y: 146, width: 181, height: 34), cursor: CGPoint(x: 910, y: 165), hold: 2.6),
+                ClipStep(step: 2, camera: cam(310, 230, width: 720), target: CGRect(x: 696, y: 374, width: 297, height: 34), cursor: CGPoint(x: 957, y: 393), hold: 2.6),
+                ClipStep(step: 3, camera: cam(310, 170, width: 720), target: CGRect(x: 888, y: 260, width: 70, height: 34), cursor: CGPoint(x: 925, y: 279), hold: 2.6),
             ])
         return [workLog, hosts, ports, windows, clipboard, usage, runners, redmine, figma]
     }

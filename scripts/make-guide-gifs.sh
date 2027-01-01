@@ -31,7 +31,9 @@ printf '127.0.0.1\tlocalhost\n\n## Local\n127.0.0.1 shop.local.test admin.local.
 # 클립보드 띠는 별도 창이라 정지 화면을 찍어 두고 장면에서 보여 준다
 export RUNTIME_CLIP_STILLS="$WORK/clip"
 mkdir -p "$RUNTIME_CLIP_STILLS"
-"$BIN" --clip-shots "$RUNTIME_CLIP_STILLS" >/dev/null
+# 번들 없이 돌리면 띠의 번역을 실행 파일 옆에서 찾는다
+cp -R Sources/ClipKit/RunTime/ko.lproj "$(dirname "$BIN")/"
+"$BIN" --clip-shots "$RUNTIME_CLIP_STILLS" -AppleLanguages "(ko)" >/dev/null
 
 "$BIN" --guide-clips "$WORK/frames" ${ONLY:+"$ONLY"}
 
